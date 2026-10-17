@@ -1,5 +1,5 @@
 import {
-  pullRequestLinkProject,
+  pullRequestLinkRepositories,
   resolveLinkPullRequestInput,
 } from "@t3tools/client-runtime/pull-request-link-input";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -103,6 +103,9 @@ export function useLinkedPullRequestActions(input: {
 
   const promptLink = () => {
     const term = changeRequestTermKind(terminology);
+    const repositories = pullRequestLinkRepositories(project);
+    // A folder holding several repositories names one with repo#123 instead of a bare number.
+    const severalRepositories = repositories.length > 1;
     Dialog.prompt({
       title: gt`${select(
         { term },
@@ -112,29 +115,35 @@ export function useLinkedPullRequestActions(input: {
           other: "Link pull request",
         },
       )}`,
-      message: gt`${select(
-        { term },
-        {
-          mr: "Paste a merge request URL, or enter 123 / #123 for this thread's repository.",
-          cr: "Paste a change request URL, or enter 123 / #123 for this thread's repository.",
-          other: "Paste a pull request URL, or enter 123 / #123 for this thread's repository.",
-        },
-      )}`,
-      placeholder: gt`${select(
-        { term },
-        {
-          mr: "Merge request URL or #42",
-          cr: "Change request URL or #42",
-          other: "Pull request URL or #42",
-        },
-      )}`,
+      message: severalRepositories
+        ? // oxlint-disable-next-line t3code/no-untranslated-copy -- the fork's workspace folder copy is English
+          `Paste a ${terminology.singular} URL, or enter repo#123 for one of the repositories in this thread's folder.`
+        : gt`${select(
+            { term },
+            {
+              mr: "Paste a merge request URL, or enter 123 / #123 for this thread's repository.",
+              cr: "Paste a change request URL, or enter 123 / #123 for this thread's repository.",
+              other: "Paste a pull request URL, or enter 123 / #123 for this thread's repository.",
+            },
+          )}`,
+      placeholder: severalRepositories
+        ? // oxlint-disable-next-line t3code/no-untranslated-copy -- the fork's workspace folder copy is English
+          `${terminology.singular.charAt(0).toUpperCase()}${terminology.singular.slice(1)} URL or repo#42`
+        : gt`${select(
+            { term },
+            {
+              mr: "Merge request URL or #42",
+              cr: "Change request URL or #42",
+              other: "Pull request URL or #42",
+            },
+          )}`,
       initialValue: "",
       confirmText: gt({ context: "verb, confirms linking a pull request" })`Link`,
       onConfirm: (reference) => {
         const resolved = resolveLinkPullRequestInput(
           {
             reference,
-            project: pullRequestLinkProject(project?.repositoryIdentity),
+            repositories,
             hasProject: () => true,
           },
           m,
@@ -149,14 +158,17 @@ export function useLinkedPullRequestActions(input: {
                 other: "Couldn't link this pull request",
               },
             )}`,
-            gt`${select(
-              { term },
-              {
-                mr: "Use a merge request URL, 123, or #123.",
-                cr: "Use a change request URL, 123, or #123.",
-                other: "Use a pull request URL, 123, or #123.",
-              },
-            )}`,
+            severalRepositories
+              ? // oxlint-disable-next-line t3code/no-untranslated-copy -- the fork's workspace folder copy is English
+                `Use a ${terminology.singular} URL or repo#123.`
+              : gt`${select(
+                  { term },
+                  {
+                    mr: "Use a merge request URL, 123, or #123.",
+                    cr: "Use a change request URL, 123, or #123.",
+                    other: "Use a pull request URL, 123, or #123.",
+                  },
+                )}`,
           );
           return;
         }

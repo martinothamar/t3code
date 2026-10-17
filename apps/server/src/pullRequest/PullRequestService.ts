@@ -21,6 +21,7 @@ import {
   PullRequestUnavailableError,
   resolvePullRequestAuthorFilter,
   type OrchestrationProjectShell,
+  type RepositoryIdentity,
   type ProjectId,
   type PullRequestAction,
   type PullRequestActionInput,
@@ -89,6 +90,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import { folderRepositories } from "../project/folderRepositories.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import type { SourceControlProviderContext } from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -385,6 +387,13 @@ interface IndexedProjectRepo {
   readonly host: string;
   readonly repository: string;
   readonly canonicalKey: string | null;
+}
+
+/** A project with one repository it serves; a lower rank serves a repository first. */
+interface RankedProject {
+  /** 0: the repository the project is rooted in. 1: one a workspace folder holds. */
+  readonly rank: 0 | 1;
+  readonly project: OrchestrationProjectShell;
 }
 
 interface WorkspaceProjects {
@@ -865,6 +874,15 @@ export const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const projects = yield* ProjectService.ProjectService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+  const readFolderRepositories = (
+    project: Pick<OrchestrationProjectShell, "workspaceRoot" | "trackedFolders">,
+  ) =>
+    folderRepositories(project).pipe(
+      Effect.provideService(
+        RepositoryIdentityResolver.RepositoryIdentityResolver,
+        repositoryIdentities,
+      ),
+    );
   const sourceControlProviders = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
   const rateLimits = yield* SourceControlRateLimit.SourceControlRateLimit;
   const filesViewedStore = yield* PullRequestFilesViewed.PullRequestFilesViewedRepository;
@@ -997,12 +1015,51 @@ export const make = Effect.gen(function* () {
     ).pipe(Effect.map((resolved) => new Map(resolved)));
   });
 
+  /**
+   * A project with its repository identity resolved, then one project per repository folder it
+   * tracks, such as a workspace folder's checkouts, each run from its own checkout, so everything
+   * downstream serves them as it serves a project rooted in that repository.
+   */
+  const withRepositoryIdentities = Effect.fnUntraced(function* (
+    project: OrchestrationProjectShell,
+  ): Effect.fn.Return<ReadonlyArray<RankedProject>> {
+    const repositoryIdentity =
+      project.repositoryIdentity ?? (yield* repositoryIdentities.resolve(project.workspaceRoot));
+    const own: RankedProject =
+      repositoryIdentity === null
+        ? { rank: 1, project }
+        : { rank: 0, project: { ...project, repositoryIdentity } };
+    const identities = yield* readFolderRepositories(project);
+    return [
+      own,
+      ...identities.flatMap((identity) =>
+        identity.rootPath === undefined
+          ? []
+          : [
+              {
+                rank: 1 as const,
+                project: {
+                  ...project,
+                  workspaceRoot: identity.rootPath,
+                  repositoryIdentity: identity,
+                },
+              },
+            ],
+      ),
+    ];
+  });
+
   const listWorkspaceProjects = (
-    filter: Pick<PullRequestListInput, "projectId" | "projectIds" | "host">,
+    filter: Pick<PullRequestListInput, "projectId" | "projectIds" | "host" | "excludeRepositories">,
   ): Effect.Effect<WorkspaceProjects, PullRequestError> =>
     Effect.flatMap(sharedProjectReads, (shared) => {
       if (shared === null || !shared.open) return readWorkspaceProjects(filter);
-      const key = JSON.stringify([filter.projectId, filter.projectIds, filter.host]);
+      const key = JSON.stringify([
+        filter.projectId,
+        filter.projectIds,
+        filter.host,
+        filter.excludeRepositories,
+      ]);
       const existing = shared.reads.get(key);
       if (existing !== undefined) return existing;
       return Effect.cached(readWorkspaceProjects(filter)).pipe(
@@ -1092,7 +1149,7 @@ export const make = Effect.gen(function* () {
   });
 
   const readWorkspaceProjects = Effect.fn("PullRequestService.readWorkspaceProjects")(function* (
-    filter: Pick<PullRequestListInput, "projectId" | "projectIds" | "host">,
+    filter: Pick<PullRequestListInput, "projectId" | "projectIds" | "host" | "excludeRepositories">,
   ): Effect.fn.Return<WorkspaceProjects, PullRequestError> {
     const topologyBefore = yield* projects.topologyRevision;
     syncTopologyRevision(topologyBefore);
@@ -1112,37 +1169,14 @@ export const make = Effect.gen(function* () {
           }),
       ),
     );
-    const withIdentities = yield* Effect.forEach(
-      rawShells,
-      (project) =>
-        project.repositoryIdentity != null
-          ? Effect.succeed(project)
-          : repositoryIdentities
-              .resolve(project.workspaceRoot)
-              .pipe(Effect.map((repositoryIdentity) => ({ ...project, repositoryIdentity }))),
-      { concurrency: REPOSITORY_CONCURRENCY },
-    );
-    // A multi-repository project's folder is usually not a repository itself: each tracked
-    // repository stands in as the project, checked out at its own folder.
-    const expanded = (yield* Effect.forEach(
-      withIdentities,
-      (project) =>
-        Effect.forEach(
-          project.trackedFolders ?? [],
-          (folder) =>
-            repositoryIdentities
-              .resolve(folder.path)
-              .pipe(
-                Effect.map((repositoryIdentity) =>
-                  repositoryIdentity === null
-                    ? []
-                    : [{ ...project, workspaceRoot: folder.path, repositoryIdentity }],
-                ),
-              ),
-          { concurrency: REPOSITORY_CONCURRENCY },
-        ).pipe(Effect.map((folders) => [project, ...folders.flat()])),
-      { concurrency: REPOSITORY_CONCURRENCY },
-    )).flat();
+    // A repository is listed once, through the first project that holds it, so a project rooted
+    // in it comes before a workspace folder that also holds it.
+    const expanded = (yield* Effect.forEach(rawShells, withRepositoryIdentities, {
+      concurrency: REPOSITORY_CONCURRENCY,
+    }))
+      .flat()
+      .toSorted((left, right) => left.rank - right.rank)
+      .map(({ project }) => project);
     const remoteHosts = yield* resolveRemoteHosts(expanded, filter);
     const supported: SupportedProject[] = [];
     const unimplemented = new Map<
@@ -1154,6 +1188,11 @@ export const make = Effect.gen(function* () {
     const projectIdsByRepoKey = new Map<string, ProjectId[]>();
     const reposByProjectId = new Map<ProjectId, Array<IndexedProjectRepo>>();
     const seen = new Set<string>();
+    const excluded = new Set(
+      (filter.excludeRepositories ?? []).map((key) =>
+        sourceControlDefinitions.canonicalRepositoryKey(key.toLowerCase()),
+      ),
+    );
     for (const project of expanded) {
       if (filter.projectId !== undefined && project.id !== filter.projectId) continue;
       if (filter.projectIds !== undefined && !filter.projectIds.includes(project.id)) continue;
@@ -1199,6 +1238,17 @@ export const make = Effect.gen(function* () {
         else if (!projectRepos.some((existing) => existing.key === key)) {
           projectRepos.push(repoEntry);
         }
+      }
+      // Another connection lists it; the viewer lookup above still counts this checkout.
+      // Legacy identities can lack the key, and then nothing names them to leave out.
+      if (
+        excluded.size > 0 &&
+        identity.canonicalKey !== undefined &&
+        excluded.has(
+          sourceControlDefinitions.canonicalRepositoryKey(identity.canonicalKey.toLowerCase()),
+        )
+      ) {
+        continue;
       }
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1424,16 +1474,47 @@ export const make = Effect.gen(function* () {
     );
 
   const addressedProject: PullRequestService["Service"]["addressedProject"] = (projectId) =>
-    listWorkspaceProjects({ projectId }).pipe(
-      Effect.map(({ projects, supported }) => {
-        const root = projects.find((project) => project.id === projectId);
-        // One of several tracked repositories is no default for a pull request named by number.
-        const own = supported.find((candidate) => candidate.project === root);
-        if (own === undefined) return root;
+    Effect.all([
+      listWorkspaceProjects({ projectId }),
+      projects.getShell(projectId).pipe(
+        Effect.map(Option.getOrUndefined),
+        Effect.mapError(
+          (cause) =>
+            new PullRequestOperationError({
+              operation: "listProjects",
+              detail: "The project could not be read.",
+              cause,
+            }),
+        ),
+      ),
+    ]).pipe(
+      Effect.map(([{ projects: read, supported }, shell]) => {
+        const kinds = new Map(
+          supported.map(({ project, kind }) => [project.repositoryIdentity?.canonicalKey, kind]),
+        );
+        const refined = (identity: RepositoryIdentity) => {
+          const kind = kinds.get(identity.canonicalKey);
+          return kind === undefined || kind === identity.provider
+            ? identity
+            : { ...identity, provider: kind };
+        };
+        const own = supported[0];
+        if (own === undefined) return read.find((project) => project.id === projectId);
+        // A workspace folder reads as one entry per checkout, every clone included; it is
+        // addressed as the folder that holds them, so tools can tell its repositories apart.
+        if (shell !== undefined && own.project.workspaceRoot !== shell.workspaceRoot) {
+          return {
+            ...shell,
+            repositoryIdentity: null,
+            workspaceRepositories: read.flatMap((project) =>
+              project.repositoryIdentity == null ? [] : [refined(project.repositoryIdentity)],
+            ),
+          };
+        }
         const identity = own.project.repositoryIdentity;
-        return identity == null || identity.provider === own.kind
+        return identity == null
           ? own.project
-          : { ...own.project, repositoryIdentity: { ...identity, provider: own.kind } };
+          : { ...own.project, repositoryIdentity: refined(identity) };
       }),
     );
 
@@ -3680,6 +3761,7 @@ export const make = Effect.gen(function* () {
         limit,
         query,
         cursorEntries,
+        excludeRepositories,
       ] = JSON.parse(key) as [
         number,
         string,
@@ -3691,6 +3773,7 @@ export const make = Effect.gen(function* () {
         number | null,
         string | null,
         ReadonlyArray<[string, string]> | null,
+        ReadonlyArray<string> | null,
       ];
       return listUncached({
         state,
@@ -3702,6 +3785,7 @@ export const make = Effect.gen(function* () {
         ...(limit === null ? {} : { limit }),
         ...(query === null ? {} : { query }),
         ...(cursorEntries === null ? {} : { cursors: Object.fromEntries(cursorEntries) }),
+        ...(excludeRepositories === null ? {} : { excludeRepositories }),
       } as PullRequestListInput);
     },
     {
@@ -3710,7 +3794,8 @@ export const make = Effect.gen(function* () {
       timeToLive: (exit, key) =>
         Exit.isSuccess(exit) &&
         (exit.value.errors.length === 0 ||
-          (JSON.parse(key) as ReadonlyArray<unknown>).at(-1) === null)
+          // The cursors come second to last, before excludeRepositories.
+          (JSON.parse(key) as ReadonlyArray<unknown>).at(-2) === null)
           ? LIST_CACHE_TTL
           : Duration.zero,
     },
@@ -3739,6 +3824,7 @@ export const make = Effect.gen(function* () {
       input.cursors === undefined
         ? null
         : Object.entries(input.cursors).toSorted(([left], [right]) => left.localeCompare(right)),
+      input.excludeRepositories === undefined ? null : [...input.excludeRepositories].sort(),
     ]);
     // A replacement reader can join a lookup still finishing its previous reader's cancellation.
     return Cache.get(listCache, key).pipe(

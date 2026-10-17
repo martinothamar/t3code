@@ -1,5 +1,6 @@
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
+import { projectRepositorySelectors } from "@t3tools/client-runtime/source-control-clients";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -133,6 +134,8 @@ import {
   useThreadSettingsSheetPresentation,
   type NavigationWithFinishTransitioning,
 } from "./use-thread-settings-sheet-presentation";
+
+const EMPTY_REPOSITORY_SELECTORS: ReadonlyArray<string> = [];
 
 export const COMPOSER_COLLAPSED_CHROME = 60;
 export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
@@ -436,6 +439,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     undefined,
     props.selectedThread.projectId,
   );
+  const pullRequestRepositories = project
+    ? projectRepositorySelectors(project)
+    : EMPTY_REPOSITORY_SELECTORS;
   const composerMenu = useComposerCommandMenu({
     projects,
     draftMessage: draftMessage,
@@ -449,7 +455,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     currentThreadId: props.selectedThread.id,
     projectCwd: props.projectCwd,
     pullRequestProjectId: props.serverConfig ? (project?.id ?? null) : null,
-    pullRequestRepository: project?.repositoryIdentity?.displayName ?? null,
+    pullRequestRepositories,
     threadPullRequests: props.selectedThread.pullRequests,
     selectedProviderStatus,
     hasThread: !props.isDraft,

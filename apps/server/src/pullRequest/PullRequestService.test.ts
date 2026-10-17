@@ -18,7 +18,7 @@ import type {
   PullRequestReviewerCapabilities,
 } from "@t3tools/contracts";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import type { ServerSettings } from "@t3tools/contracts";
+import type { RepositoryIdentity, ServerSettings } from "@t3tools/contracts";
 import * as ServerSettingsService from "../serverSettings.ts";
 import { ProjectId, PullRequestOperationError } from "@t3tools/contracts";
 
@@ -209,7 +209,25 @@ function makeService(input: {
   readonly onListShells?: () => void;
   readonly topologyRevision?: () => number;
   readonly onReadCacheInvalidate?: (scope: string) => Effect.Effect<void>;
+  /** The repositories a folder project tracks, by its root. */
+  readonly workspaceRepositories?: (workspaceRoot: string) => ReadonlyArray<RepositoryIdentity>;
 }) {
+  // Read on every call: tests add projects after the service is made.
+  const projects = () =>
+    input.projects.map((each) => {
+      const tracked = input.workspaceRepositories?.(each.workspaceRoot) ?? [];
+      return tracked.length === 0
+        ? each
+        : {
+            ...each,
+            trackedFolders: tracked.map((checkout) => ({
+              path: checkout.rootPath!,
+              name: checkout.rootPath!.split("/").at(-1)!,
+            })),
+          };
+    });
+  const checkouts = () =>
+    input.projects.flatMap((each) => input.workspaceRepositories?.(each.workspaceRoot) ?? []);
   // Build in the test scope; per-call Effect.provide would close the marks database on service acquisition.
   return Effect.flatMap(
     Layer.build(
@@ -236,19 +254,23 @@ function makeService(input: {
             Effect.sync(() => {
               input.onProjectRead?.();
               input.onListShells?.();
-              return input.projects.filter(
+              return projects().filter(
                 (project) => options?.projectIds?.includes(project.id) ?? true,
               );
             }),
           getShell: (projectId) =>
             Effect.sync(() => {
               input.onProjectRead?.();
-              return Option.fromNullishOr(input.projects.find((p) => p.id === projectId));
+              return Option.fromNullishOr(projects().find((p) => p.id === projectId));
             }),
           topologyRevision: Effect.sync(() => input.topologyRevision?.() ?? 0),
         }),
         Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
-          resolve: input.resolveRepositoryIdentity ?? (() => Effect.succeed(null)),
+          resolve: (cwd, options) => {
+            const checkout = checkouts().find((each) => each.rootPath === cwd);
+            if (checkout !== undefined) return Effect.succeed(checkout);
+            return input.resolveRepositoryIdentity?.(cwd, options) ?? Effect.succeed(null);
+          },
         }),
         SourceControlRateLimit.layer,
         PullRequestFilesViewed.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
@@ -356,6 +378,230 @@ it.effect(
       assert.deepStrictEqual(detailCwds, ["/ws/api"]);
       // A pull request named by number alone has no one repository to default to.
       assert.notExists((yield* service.addressedProject("p1" as ProjectId))?.repositoryIdentity);
+    }),
+);
+
+it.effect("serves a workspace folder's repositories from their own checkouts", () =>
+  Effect.gen(function* () {
+    const listed: Array<readonly [string, string]> = [];
+    const summarized: Array<readonly [string, string]> = [];
+    const repositories = ["acme/app", "acme/infra"].map(
+      (repository) =>
+        project({ id: "member", title: "", workspaceRoot: "", repository }).repositoryIdentity!,
+    );
+    const service = yield* makeService({
+      projects: [project({ id: "sandbox", title: "sandbox", workspaceRoot: "/workspace" })],
+      workspaceRepositories: (cwd) =>
+        cwd === "/workspace"
+          ? repositories.map((identity) => ({
+              ...identity,
+              rootPath: `/workspace/${identity.displayName!.split("/")[1]}`,
+            }))
+          : [],
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          listChangeRequests: ({ cwd, repository }) =>
+            Effect.sync(() => {
+              listed.push([repository, cwd]);
+              // The same number in both, as two repositories' first pull requests would be.
+              return {
+                items: [changeRequest(1, "2026-07-02T00:00:00Z")],
+                truncated: false,
+                continues: false,
+              };
+            }),
+          getChangeRequestSummary: ({ cwd, repository }) =>
+            Effect.sync(() => {
+              summarized.push([repository, cwd]);
+              return changeRequest(1, "2026-07-02T00:00:00Z");
+            }),
+          listChangeRequestStats: ({ changeRequests }) =>
+            Effect.succeed(
+              changeRequests.map(({ repository, number }) => ({
+                repository,
+                number,
+                additions: repository === "acme/app" ? 3 : 5,
+                deletions: 0,
+              })),
+            ),
+        }),
+      ],
+    });
+
+    const result = yield* service.list({ state: "open" });
+    assert.deepStrictEqual(
+      result.entries
+        .map(({ projectId, repository, number }) => [projectId, repository, number])
+        .toSorted(),
+      [
+        ["sandbox", "acme/app", 1],
+        ["sandbox", "acme/infra", 1],
+      ],
+    );
+    assert.deepStrictEqual(listed.toSorted(), [
+      ["acme/app", "/workspace/app"],
+      ["acme/infra", "/workspace/infra"],
+    ]);
+
+    // Agents' tools address the folder with each of its checkouts, not its first checkout.
+    const addressed = yield* service.addressedProject("sandbox" as ProjectId);
+    assert.strictEqual(addressed?.repositoryIdentity, null);
+    assert.deepStrictEqual(
+      addressed?.workspaceRepositories?.map((identity) => identity.rootPath),
+      ["/workspace/app", "/workspace/infra"],
+    );
+
+    // A linked pull request is read from the checkout of its own repository, named by host or not.
+    yield* service.summary(
+      {
+        projectId: "sandbox" as ProjectId,
+        host: "github.com",
+        repository: "acme/infra",
+        number: 1,
+      },
+      { recoverTransientFailure: false },
+    );
+    yield* service.summary(
+      { projectId: "sandbox" as ProjectId, repository: "acme/app", number: 1 },
+      { recoverTransientFailure: false },
+    );
+    assert.deepStrictEqual(summarized, [
+      ["acme/infra", "/workspace/infra"],
+      ["acme/app", "/workspace/app"],
+    ]);
+    // A repository the folder doesn't hold is refused, not read from one it does.
+    const refused = yield* Effect.flip(
+      service.summary(
+        { projectId: "sandbox" as ProjectId, repository: "acme/other", number: 1 },
+        { recoverTransientFailure: false },
+      ),
+    );
+    assert.strictEqual(refused._tag, "PullRequestOperationError");
+
+    const { stats } = yield* service.listStats({
+      refs: result.entries.map(({ projectId, repository, number }) => ({
+        projectId,
+        repository,
+        number,
+      })),
+    });
+    assert.deepStrictEqual(
+      stats.map(({ repository, additions }) => [repository, additions]).toSorted(),
+      [
+        ["acme/app", 3],
+        ["acme/infra", 5],
+      ],
+    );
+  }),
+);
+
+it.effect("leaves out the repositories another connection lists", () =>
+  Effect.gen(function* () {
+    const listed: Array<string> = [];
+    const repositories = ["acme/app", "acme/infra"].map(
+      (repository) =>
+        project({ id: "member", title: "", workspaceRoot: "", repository }).repositoryIdentity!,
+    );
+    const service = yield* makeService({
+      projects: [project({ id: "sandbox", title: "sandbox", workspaceRoot: "/workspace" })],
+      workspaceRepositories: () =>
+        repositories.map((identity) => ({
+          ...identity,
+          rootPath: `/workspace/${identity.displayName!.split("/")[1]}`,
+        })),
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          listChangeRequests: ({ repository }) =>
+            Effect.sync(() => {
+              listed.push(repository);
+              return {
+                items: [changeRequest(1, "2026-07-02T00:00:00Z")],
+                truncated: false,
+                continues: false,
+              };
+            }),
+        }),
+      ],
+    });
+
+    const result = yield* service.list({
+      state: "open",
+      excludeRepositories: ["GitHub.com/Acme/Infra"],
+    });
+    assert.deepStrictEqual(
+      result.entries.map(({ repository }) => repository),
+      ["acme/app"],
+    );
+    // Not read from the host at all, rather than read and dropped.
+    assert.deepStrictEqual(listed, ["acme/app"]);
+  }),
+);
+
+it.effect("searches filter options only in the repositories its listing reads", () =>
+  Effect.gen(function* () {
+    const searched: Array<string> = [];
+    const repositories = ["acme/app", "acme/infra"].map(
+      (repository) =>
+        project({ id: "member", title: "", workspaceRoot: "", repository }).repositoryIdentity!,
+    );
+    const service = yield* makeService({
+      projects: [project({ id: "sandbox", title: "sandbox", workspaceRoot: "/workspace" })],
+      workspaceRepositories: () =>
+        repositories.map((identity) => ({
+          ...identity,
+          rootPath: `/workspace/${identity.displayName!.split("/")[1]}`,
+        })),
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          listRepositoryLabels: ({ repository }) =>
+            Effect.sync(() => {
+              searched.push(repository);
+              return { items: [], truncated: false };
+            }),
+        }),
+      ],
+    });
+
+    yield* service.filterOptions({
+      kind: "labels",
+      excludeRepositories: ["GitHub.com/Acme/Infra"],
+    });
+
+    assert.deepStrictEqual(searched, ["acme/app"]);
+  }),
+);
+
+it.effect(
+  "lists a repository through the project rooted in it, not a workspace that holds it",
+  () =>
+    Effect.gen(function* () {
+      const app = project({
+        id: "app",
+        title: "app",
+        workspaceRoot: "/workspace/app",
+        repository: "acme/app",
+      });
+      const service = yield* makeService({
+        projects: [project({ id: "sandbox", title: "sandbox", workspaceRoot: "/workspace" }), app],
+        workspaceRepositories: (cwd) =>
+          cwd === "/workspace" ? [{ ...app.repositoryIdentity!, rootPath: "/workspace/app" }] : [],
+        providers: [
+          fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+            listChangeRequests: () =>
+              Effect.succeed({
+                items: [changeRequest(1, "2026-07-02T00:00:00Z")],
+                truncated: false,
+                continues: false,
+              }),
+          }),
+        ],
+      });
+
+      const result = yield* service.list({ state: "open" });
+      assert.deepStrictEqual(
+        result.entries.map(({ projectId, repository }) => [projectId, repository]),
+        [["app", "acme/app"]],
+      );
     }),
 );
 
