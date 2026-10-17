@@ -1,4 +1,9 @@
-import type { OrchestrationProjectShell, SourceControlProviderKind } from "@t3tools/contracts";
+import {
+  projectRepositoryIdentities,
+  type OrchestrationProjectShell,
+  type RepositoryIdentity,
+  type SourceControlProviderKind,
+} from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -59,12 +64,22 @@ export class PullRequestRepositoryInvalidError extends Schema.TaggedError<PullRe
   }
 }
 
+export class PullRequestHostAmbiguousError extends Schema.TaggedError<PullRequestHostAmbiguousError>()(
+  "PullRequestHostAmbiguousError",
+  { repository: Schema.String, hosts: Schema.Array(Schema.String) },
+) {
+  override get message(): string {
+    return `This project's folder holds ${this.repository} on ${this.hosts.join(" and ")}. Name the pull request by its URL where the tool takes one, or use that host's CLI in its checkout.`;
+  }
+}
+
 export type PullRequestTargetError =
   | PullRequestUrlInvalidError
   | PullRequestTargetIncompleteError
   | PullRequestHostRequiredError
   | PullRequestUrlUnavailableError
-  | PullRequestRepositoryInvalidError;
+  | PullRequestRepositoryInvalidError
+  | PullRequestHostAmbiguousError;
 
 export interface ResolvedTarget {
   readonly host: string;
@@ -73,11 +88,91 @@ export interface ResolvedTarget {
   readonly url: string;
 }
 
-function projectHostAndProvider(project: OrchestrationProjectShell | undefined): {
+/**
+ * The repository whose host and provider supply defaults for a repository-and-number input: the
+ * project's own, or for a workspace folder, the checkout of that repository on the given host.
+ * A repository the folder doesn't hold takes the host its checkouts share, and none when they
+ * are on several, so the agent is asked for one rather than given a guess.
+ */
+function projectRepositoryFor(
+  project: OrchestrationProjectShell | undefined,
+  repository: string,
+  host: string | undefined,
+): RepositoryIdentity | null {
+  if (project?.repositoryIdentity != null) return project.repositoryIdentity;
+  const checkouts = (project?.workspaceRepositories ?? []).filter(
+    (identity) => host === undefined || projectHostAndProvider(identity).host === host,
+  );
+  const held = checkouts.find((identity) => namesRepository(identity, repository));
+  if (held !== undefined) return held;
+  const hosts = new Set(checkouts.map((identity) => projectHostAndProvider(identity).host));
+  return hosts.size === 1 ? (checkouts[0] ?? null) : null;
+}
+
+function namesRepository(identity: RepositoryIdentity, repository: string): boolean {
+  const wanted = repository.toLowerCase();
+  return [
+    sourceControlDefinitions.repositorySelector(identity),
+    identity.displayName,
+    // The path below the host, which is how Azure names a repository in full.
+    identity.canonicalKey.split("/").slice(1).join("/"),
+  ].some((name) => name?.toLowerCase() === wanted);
+}
+
+/** The hosts a workspace folder holds `repository` on; none for a project rooted in one. */
+export function hostsHolding(
+  project: OrchestrationProjectShell | undefined,
+  repository: string,
+): ReadonlyArray<string> {
+  if (project?.repositoryIdentity != null) return [];
+  return [
+    ...new Set(
+      (project?.workspaceRepositories ?? [])
+        .filter((identity) => namesRepository(identity, repository))
+        .flatMap((identity) => projectHostAndProvider(identity).host ?? []),
+    ),
+  ];
+}
+
+/**
+ * A workspace folder's checkout of `repository`, or without one, its only repository. Undefined
+ * for a project rooted in a repository, and for a name the folder doesn't hold.
+ */
+export function workspaceCheckout(
+  project: OrchestrationProjectShell,
+  repository: string | undefined,
+): RepositoryIdentity | undefined {
+  if (project.repositoryIdentity != null) return undefined;
+  const checkouts = project.workspaceRepositories ?? [];
+  if (repository !== undefined) {
+    return checkouts.find((identity) => namesRepository(identity, repository));
+  }
+  const repositories = new Set(checkouts.map((identity) => identity.canonicalKey));
+  return repositories.size === 1 ? checkouts[0] : undefined;
+}
+
+/**
+ * Where a folder's checkout is in a worktree thread: a worktree thread's folder is laid out like
+ * the project's, so the checkout sits at the same place below it. Undefined for a checkout
+ * outside the project folder.
+ */
+export function checkoutInWorktree(
+  project: Pick<OrchestrationProjectShell, "workspaceRoot">,
+  checkout: RepositoryIdentity,
+  worktreePath: string,
+): string | undefined {
+  const root = project.workspaceRoot.replace(/[\\/]+$/u, "");
+  const rootPath = checkout.rootPath;
+  if (rootPath === undefined || !rootPath.startsWith(root)) return undefined;
+  const below = rootPath.slice(root.length);
+  if (below !== "" && !/^[\\/]/u.test(below)) return undefined;
+  return `${worktreePath.replace(/[\\/]+$/u, "")}${below}`;
+}
+
+function projectHostAndProvider(identity: RepositoryIdentity | null): {
   readonly host: string | null;
   readonly kind: SourceControlProviderKind | null;
 } {
-  const identity = project?.repositoryIdentity;
   const kind = identity?.provider ?? null;
   if (!identity || kind === null) return { host: null, kind: null };
   return {
@@ -89,8 +184,10 @@ function projectHostAndProvider(project: OrchestrationProjectShell | undefined):
 // A known forge's change request URLs all parse, so anything else on its host is not one.
 function hasKnownForge(host: string, project: OrchestrationProjectShell | undefined): boolean {
   if (sourceControlDefinitions.recognizeRemote(`https://${host}`)?.kind !== "unknown") return true;
-  const projectHost = projectHostAndProvider(project);
-  return projectHost.kind !== "unknown" && projectHost.host?.toLowerCase() === host;
+  return (project === undefined ? [] : projectRepositoryIdentities(project)).some((identity) => {
+    const projectHost = projectHostAndProvider(identity);
+    return projectHost.kind !== "unknown" && projectHost.host?.toLowerCase() === host;
+  });
 }
 
 export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(function* (
@@ -124,8 +221,12 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
       url: canonicalizeGitCafePullRequestUrl(input.url),
     } satisfies ResolvedTarget;
   }
-  // A bare number names a PR in the project's own repository.
-  const projectHost = projectHostAndProvider(project);
+  // A bare number names a PR in the project's own repository, or a workspace folder's only one.
+  const ownRepository =
+    project === undefined
+      ? null
+      : (project.repositoryIdentity ?? workspaceCheckout(project, undefined) ?? null);
+  const projectHost = projectHostAndProvider(ownRepository);
   const onProjectHost =
     input.host === undefined ||
     projectHost.host === null ||
@@ -133,16 +234,23 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
       URL.parse(`https://${projectHost.host}`)?.hostname;
   const inputRepository =
     input.repository ??
-    (project?.repositoryIdentity != null && onProjectHost
-      ? (sourceControlDefinitions.repositorySelector(project.repositoryIdentity) ?? undefined)
+    (ownRepository !== null && onProjectHost
+      ? (sourceControlDefinitions.repositorySelector(ownRepository) ?? undefined)
       : undefined);
   if (inputRepository === undefined || input.number === undefined) {
     return yield* new PullRequestTargetIncompleteError({});
   }
+  // A repository a folder holds on two hosts names neither; acting on the first could close the
+  // wrong pull request.
+  const hosts = input.host === undefined ? hostsHolding(project, inputRepository) : [];
+  if (hosts.length > 1) {
+    return yield* new PullRequestHostAmbiguousError({ repository: inputRepository, hosts });
+  }
+  const identity = projectRepositoryFor(project, inputRepository, input.host?.toLowerCase());
   // Azure DevOps tools name the project's repository by its bare name, which no URL can be built
   // from, so it is read as the project's full repository path.
   const own =
-    project?.repositoryIdentity == null || inputRepository.includes("/")
+    project === undefined || identity === null || inputRepository.includes("/")
       ? null
       : pullRequestSyncKey(
           {
@@ -151,9 +259,10 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
             repository: inputRepository,
             number: input.number,
           },
-          project.repositoryIdentity,
+          identity,
         );
-  const host = (own?.host ?? input.host ?? projectHost.host)?.toLowerCase();
+  const repositoryHost = projectHostAndProvider(identity);
+  const host = (own?.host ?? input.host ?? repositoryHost.host)?.toLowerCase();
   if (host === undefined) {
     return yield* new PullRequestHostRequiredError({});
   }
@@ -163,14 +272,14 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
   const recognizedKind = sourceControlDefinitions.recognizeRemote(`https://${host}`)?.kind;
   const kind =
     sourceControlDefinitions.findByPublicHost(host)?.kind ??
-    (recognizedKind === "gitcafe" ? recognizedKind : projectHost.kind);
+    (recognizedKind === "gitcafe" ? recognizedKind : repositoryHost.kind);
   const definition = kind === null ? null : sourceControlDefinitions.get(kind);
   const url =
     definition?.changeRequestUrl({
       host,
       repository,
       number: input.number,
-      remoteUrl: project?.repositoryIdentity?.locator.remoteUrl,
+      remoteUrl: identity?.locator.remoteUrl,
     }) ?? null;
   if (url === null) {
     // A known forge returns no URL when the repository is not in its shape.

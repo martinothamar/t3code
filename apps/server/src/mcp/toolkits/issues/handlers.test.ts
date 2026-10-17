@@ -2,6 +2,7 @@ import {
   CommandId,
   EnvironmentId,
   EventId,
+  IssueOperationError,
   IssueTrackerKind,
   MessageId,
   ProjectId,
@@ -635,4 +636,19 @@ describe("issue toolkit handlers", () => {
       ),
     );
   });
+
+  it.effect("says a folder's key names none of its repositories, not that it has no tracker", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const several = new IssueOperationError({
+          operation: "projectScope",
+          detail: "This project's folder holds several repositories, each with its own issues.",
+        });
+        const harness = yield* makeHarness({
+          issueOverrides: { projectScope: () => Effect.fail(several) },
+        });
+        expect(yield* harness.call("link_issue", { key: "7" }).pipe(Effect.flip)).toBe(several);
+      }),
+    ),
+  );
 });

@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
 import {
-  pullRequestLinkProject,
+  pullRequestLinkRepositories,
   resolveLinkPullRequestInput,
 } from "@t3tools/client-runtime/pull-request-link-input";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -156,7 +156,7 @@ function LinkPullRequestDialog({ open, threadRef, onOpenChange }: LinkPullReques
   const project = projects.find(
     (project) => project.environmentId === threadRef.environmentId && project.id === projectId,
   );
-  const ownProject = pullRequestLinkProject(project?.repositoryIdentity);
+  const ownRepositories = pullRequestLinkRepositories(project);
   const linking = usePullRequestLinking(threadRef.environmentId);
   const [pending, setPending] = useState(false);
 
@@ -173,7 +173,7 @@ function LinkPullRequestDialog({ open, threadRef, onOpenChange }: LinkPullReques
   const resolved = resolveLinkPullRequestInput(
     {
       reference,
-      project: ownProject,
+      repositories: ownRepositories,
       hasProject: (reference) => linking.canLink(reference.url),
     },
     resolveMessage,
@@ -202,12 +202,18 @@ function LinkPullRequestDialog({ open, threadRef, onOpenChange }: LinkPullReques
     onOpenChange(false);
   };
 
+  // A folder holding several repositories names one with repo#123 instead of a bare number.
+  const severalRepositories = ownRepositories.length > 1;
   const validation = !dirty
     ? null
     : reference.trim().length === 0
-      ? gt`Paste a pull request URL or enter 123 / #123.`
+      ? severalRepositories
+        ? "Paste a pull request URL or enter repo#123."
+        : gt`Paste a pull request URL or enter 123 / #123.`
       : resolved === null
-        ? gt`Use a pull request URL, 123, or #123.`
+        ? severalRepositories
+          ? "Use a pull request URL or repo#123."
+          : gt`Use a pull request URL, 123, or #123.`
         : "error" in resolved
           ? resolved.error
           : null;
@@ -219,7 +225,12 @@ function LinkPullRequestDialog({ open, threadRef, onOpenChange }: LinkPullReques
           <DialogTitle>
             <T>Link pull request</T>
           </DialogTitle>
-          <DialogDescription>{gt`Paste a pull request URL or enter 123 / #123.`}</DialogDescription>
+          <DialogDescription>
+            {severalRepositories
+              ? // oxlint-disable-next-line t3code/no-untranslated-copy -- the fork's workspace folder copy is English
+                "Paste a pull request URL or enter repo#123."
+              : gt`Paste a pull request URL or enter 123 / #123.`}
+          </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <InputGroup>
@@ -229,7 +240,12 @@ function LinkPullRequestDialog({ open, threadRef, onOpenChange }: LinkPullReques
             <InputGroupInput
               ref={inputRef}
               font="mono"
-              placeholder={gt`Pull request URL or #42`}
+              placeholder={
+                severalRepositories
+                  ? // oxlint-disable-next-line t3code/no-untranslated-copy -- the fork's workspace folder copy is English
+                    "Pull request URL or repo#42"
+                  : gt`Pull request URL or #42`
+              }
               value={reference}
               readOnly={pending}
               onChange={(event) => {

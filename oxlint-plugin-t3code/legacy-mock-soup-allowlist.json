@@ -182,6 +182,7 @@
   "apps/mobile/src/widgets/useSubscriptionUsage.test.ts",
   "apps/server/src/agentctl/AgentctlSandboxLinks.test.ts",
   "apps/server/src/mcp/toolkits/sandbox/handlers.test.ts",
+  "apps/server/src/project/folderRepositories.test.ts",
   "apps/web/src/bootstrap.test.ts",
   "apps/web/src/browser/ElectronBrowserHost.browser.test.tsx",
   "apps/web/src/browser/ServerBrowserSurface.browser.test.tsx",
