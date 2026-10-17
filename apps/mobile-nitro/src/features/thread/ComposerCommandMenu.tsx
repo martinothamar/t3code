@@ -532,7 +532,7 @@ function usePullRequestSearch(input: {
         entries: listed,
         linked,
         projectId: input.projectId,
-        repository: input.repository,
+        repositories: [input.repository],
         query: input.query,
         limit: 20,
       }),

@@ -1,6 +1,5 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
-  PULL_REQUEST_LIST_PROJECT_LIMIT,
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ProjectId,
@@ -174,41 +173,6 @@ export function assignProjectsToEnvironments(
     else listed.push(project.id);
   }
   return assignment;
-}
-
-export function pullRequestProjectQueries(
-  projects: ReadonlyArray<AssignableProject>,
-  environmentIds: ReadonlyArray<EnvironmentId>,
-  hostAvailability?: PullRequestHostAvailability,
-  unreachableEnvironmentIds?: ReadonlySet<EnvironmentId>,
-): ReadonlyArray<{
-  readonly environmentId: EnvironmentId;
-  readonly projectIds?: ReadonlyArray<ProjectId>;
-}> {
-  const assignment = assignProjectsToEnvironments(
-    projects,
-    environmentIds,
-    environmentIds[0],
-    hostAvailability,
-    unreachableEnvironmentIds,
-  );
-  const totals = new Map<EnvironmentId, number>();
-  for (const project of projects)
-    totals.set(project.environmentId, (totals.get(project.environmentId) ?? 0) + 1);
-  return environmentIds.flatMap((environmentId) => {
-    const projectIds = assignment.get(environmentId);
-    if (projectIds === undefined) return [];
-    if (projectIds.length === totals.get(environmentId)) return [{ environmentId }];
-    const queries: Array<{ environmentId: EnvironmentId; projectIds: ReadonlyArray<ProjectId> }> =
-      [];
-    for (let offset = 0; offset < projectIds.length; offset += PULL_REQUEST_LIST_PROJECT_LIMIT) {
-      queries.push({
-        environmentId,
-        projectIds: projectIds.slice(offset, offset + PULL_REQUEST_LIST_PROJECT_LIMIT),
-      });
-    }
-    return queries;
-  });
 }
 
 export interface PickableEnvironment {

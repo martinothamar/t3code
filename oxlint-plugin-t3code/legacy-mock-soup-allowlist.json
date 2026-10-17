@@ -295,6 +295,7 @@
   "apps/server/src/project/ManagedProjectFolders.test.ts",
   "apps/server/src/project/ProjectCloneTracker.test.ts",
   "apps/server/src/project/ProjectSetupScriptRunner.test.ts",
+  "apps/server/src/project/folderRepositories.test.ts",
   "apps/server/src/provider/AgentContextBudget.test.ts",
   "apps/server/src/provider/AntigravityProvider.test.ts",
   "apps/server/src/provider/ClaudeCapabilitiesProbe.test.ts",

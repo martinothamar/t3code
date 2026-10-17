@@ -222,6 +222,14 @@ describe("mobile PR scan and filters", () => {
     // stale (merged or closed PRs linger). Repositories that failed, live only offline, or sit in
     // another Azure DevOps organization under the same short name keep their offline rows.
     const connected = new Set(["desktop"]);
+    const identity = (canonicalKey: string) => ({
+      canonicalKey,
+      locator: {
+        source: "git-remote" as const,
+        remoteName: "origin",
+        remoteUrl: `https://${canonicalKey}`,
+      },
+    });
     const covered = pullRequestListCoveredRepositories(
       [
         {
@@ -233,7 +241,7 @@ describe("mobile PR scan and filters", () => {
                 host: "github.com",
                 kind: SourceControlProviderKind.make("github"),
                 searchesOnHost: true,
-                projectCount: 2,
+                projectCount: 4,
                 configured: true,
                 detail: null,
               },
@@ -242,11 +250,19 @@ describe("mobile PR scan and filters", () => {
                 kind: SourceControlProviderKind.make("azure-devops"),
                 searchesOnHost: false,
                 projectCount: 1,
+                projectIds: ["desktop-folder" as PullRequestListEntry["projectId"]],
                 configured: true,
                 detail: null,
               },
             ],
             errors: [
+              {
+                projectId: "desktop-folder" as PullRequestListEntry["projectId"],
+                projectTitle: "Folder",
+                repositoryKey: "github.com/org/failed-checkout",
+                message: "Rate limited",
+              },
+              // Older servers report only the project.
               {
                 projectId: "desktop-errored" as PullRequestListEntry["projectId"],
                 projectTitle: "Errored",
@@ -260,17 +276,25 @@ describe("mobile PR scan and filters", () => {
         {
           id: "desktop-shared",
           environmentId: "desktop",
-          repositoryIdentity: { canonicalKey: "github.com/org/shared" },
+          repositoryIdentity: identity("github.com/org/shared"),
         },
         {
           id: "desktop-errored",
           environmentId: "desktop",
-          repositoryIdentity: { canonicalKey: "github.com/org/errored" },
+          repositoryIdentity: null,
+          workspaceRepositories: [identity("github.com/org/errored")],
         },
         {
-          id: "desktop-azure",
+          id: "desktop-folder",
           environmentId: "desktop",
-          repositoryIdentity: { canonicalKey: "dev.azure.com/org-a/project/_git/web" },
+          repositoryIdentity: null,
+          workspaceRepositories: [
+            identity("github.com/org/folder"),
+            identity("github.com/org/failed-checkout"),
+            identity("dev.azure.com/org-a/project/_git/web"),
+            // A second checkout cannot make a failed listing authoritative.
+            identity("github.com/org/errored"),
+          ],
         },
       ],
       connected,
@@ -291,6 +315,8 @@ describe("mobile PR scan and filters", () => {
       { ...entry(4, { repository: "org/only-laptop" }), environmentId: "laptop" },
       azure(5, "org-a"),
       azure(6, "org-b"),
+      { ...entry(7, { repository: "org/folder" }), environmentId: "laptop" },
+      { ...entry(8, { repository: "org/failed-checkout" }), environmentId: "laptop" },
     ];
     expect(
       filterPullRequestList(
@@ -302,7 +328,7 @@ describe("mobile PR scan and filters", () => {
         connected,
         covered,
       ).map((row) => row.number),
-    ).toEqual([6, 4, 3, 1]);
+    ).toEqual([8, 6, 4, 3, 1]);
 
     // "Authored by me" depends on who the offline environment is signed in as: only rows for the
     // same viewer are covered by the connected environment's answer.
