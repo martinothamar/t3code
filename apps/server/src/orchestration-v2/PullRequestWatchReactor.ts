@@ -54,6 +54,7 @@ import {
   PULL_REQUEST_WATCH_NO_CHECKS_MS,
   pullRequestWatchEndMessage,
   pullRequestWatchMessage,
+  remarkActiveAt,
 } from "./pullRequestWatch.ts";
 
 /**
@@ -428,7 +429,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       if (activity.commentsTruncated && activity.reviewThreadsTruncated !== false) return null;
 
       const visibleThrough = activity.comments.reduce(
-        (latest, comment) => Math.max(latest, Date.parse(comment.editedAt ?? comment.createdAt)),
+        (latest, comment) => Math.max(latest, Date.parse(remarkActiveAt(comment) ?? "")),
         0,
       );
       const paginated = activity.reviewThreads.filter(
