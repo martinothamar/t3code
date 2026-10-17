@@ -55,6 +55,7 @@ import {
   PULL_REQUEST_WATCH_NO_CHECKS_MS,
   pullRequestWatchEndMessage,
   pullRequestWatchMessage,
+  remarkActiveAt,
 } from "./pullRequestWatch.ts";
 
 /**
@@ -460,7 +461,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     ) {
       const remarks = [...comments];
       const visibleThrough = remarks.reduce(
-        (latest, comment) => Math.max(latest, Date.parse(comment.editedAt ?? comment.createdAt)),
+        (latest, comment) => Math.max(latest, Date.parse(remarkActiveAt(comment) ?? "")),
         0,
       );
       const paginated = reviewThreads.filter((thread) => thread.nextCommentsCursor != null);
@@ -815,7 +816,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
           ...group.targets.map(({ watch }) => Date.parse(watch.remarksThrough)),
         );
         for (const comment of page.comments) {
-          if (Date.parse(comment.editedAt ?? comment.createdAt) >= since) {
+          if (Date.parse(remarkActiveAt(comment)) >= since) {
             pending.comments.set(comment.id, comment);
           }
         }
@@ -842,7 +843,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
           // A newer tail must not advance past an edit to a page read in an earlier sweep.
           const { startedAt } = pending;
           const snapshot = remarks.filter((comment) => {
-            const at = Date.parse(comment.editedAt ?? comment.createdAt);
+            const at = Date.parse(remarkActiveAt(comment));
             if (at <= startedAt) return true;
             deferredThrough = Math.max(deferredThrough ?? 0, at);
             return false;
