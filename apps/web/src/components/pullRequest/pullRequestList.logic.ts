@@ -7,6 +7,7 @@ import { msg } from "gt-react";
 
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { RepositoryIdentity } from "@t3tools/contracts/environment";
+import { projectRepositoryIdentities } from "@t3tools/contracts/orchestrationProject";
 import {
   resolvePullRequestAuthorFilter,
   type PullRequestListEntry,
@@ -1020,6 +1021,7 @@ export function findProjectForRepository<
     readonly id: string;
     readonly environmentId: string;
     readonly repositoryIdentity?: RepositoryIdentity | null | undefined;
+    readonly workspaceRepositories?: ReadonlyArray<RepositoryIdentity> | undefined;
   },
 >(
   projects: ReadonlyArray<Project>,
@@ -1040,21 +1042,20 @@ export function findProjectForRepository<
     ) {
       return false;
     }
-    const identity = project.repositoryIdentity;
-    if (
-      !identity ||
-      sourceControlClients.repositorySelector(identity)?.toLowerCase() !== repository
-    ) {
-      return false;
-    }
-    return (
-      host === undefined ||
-      sourceControlClients.changeRequestHost(identity, identity.provider) === host
+    // A workspace folder holds the repository when one of its checkouts is of it.
+    return projectRepositoryIdentities(project).some(
+      (identity) =>
+        sourceControlClients.repositorySelector(identity)?.toLowerCase() === repository &&
+        (host === undefined ||
+          sourceControlClients.changeRequestHost(identity, identity.provider) === host),
     );
   });
   // Azure repository names can collide across projects on the same host.
   const scoped = findScopedProject(candidates, input.scopedEnvironmentId, input.scopedProjectId);
-  return scoped ?? candidates[0];
+  // A project rooted in the repository comes before a folder that holds a checkout of it.
+  return (
+    scoped ?? candidates.find((project) => project.repositoryIdentity != null) ?? candidates[0]
+  );
 }
 
 export const UNDATED_PULL_REQUEST_UPDATED_AT = "1970-01-01T00:00:00.000Z";

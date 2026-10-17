@@ -8,6 +8,7 @@ import type {
   IssueScopeRef,
   IssueTrackerSummary,
 } from "@t3tools/contracts/issue";
+import { projectRepositoryIdentities } from "@t3tools/contracts/orchestrationProject";
 import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
@@ -331,8 +332,8 @@ export function issueFilterScopes(
     if ("saved" in page.answer) continue;
     for (const project of projects) {
       if (project.environmentId !== environmentId) continue;
-      for (const { tracker: kind, host, scope } of sourceControlClients.issueBindings(
-        project.repositoryIdentity,
+      for (const { tracker: kind, host, scope } of projectRepositoryIdentities(project).flatMap(
+        (identity) => sourceControlClients.issueBindings(identity),
       )) {
         const tracker = page.answer.trackers.find(
           (t) => String(t.tracker) === kind && t.host.toLowerCase() === host.toLowerCase(),

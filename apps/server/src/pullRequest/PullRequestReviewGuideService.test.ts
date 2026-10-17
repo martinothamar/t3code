@@ -186,24 +186,39 @@ const makeService = (input: {
   readonly locator?: RepositoryIdentity["locator"];
   readonly worktreesDirectory?: string;
   readonly gitDriver?: GitVcsDriver.GitVcsDriver["Service"];
+  /** The project is the checkout's parent folder, which is no repository itself. */
+  readonly folder?: boolean;
 }) =>
   Effect.gen(function* () {
+    const identity = {
+      ...(input.identity ?? ACME_APP),
+      locator: input.locator ?? { ...ACME_APP.locator, remoteUrl: input.remote },
+    };
     const prHarness = yield* makePullRequestServiceHarness({
       projects: [
         {
           id: projectId,
           title: "App",
-          workspaceRoot: input.workspace,
           defaultModelSelection: null,
           scripts: [],
-          repositoryIdentity: {
-            ...(input.identity ?? ACME_APP),
-            locator: input.locator ?? { ...ACME_APP.locator, remoteUrl: input.remote },
-          },
           createdAt: "2026-07-01T00:00:00.000Z",
           updatedAt: "2026-07-01T00:00:00.000Z",
+          ...(input.folder === true
+            ? {
+                workspaceRoot: input.root,
+                trackedFolders: [{ name: "workspace", path: input.workspace }],
+              }
+            : { workspaceRoot: input.workspace, repositoryIdentity: identity }),
         },
       ],
+      ...(input.folder === true
+        ? {
+            resolveRepositoryIdentity: (cwd) =>
+              Effect.succeed(
+                cwd === input.workspace ? { ...identity, rootPath: input.workspace } : null,
+              ),
+          }
+        : {}),
       providers: [
         fakePullRequestProvider(SourceControlProviderKind.make("github"), {
           getChangeRequest: () =>
@@ -596,6 +611,25 @@ it.layer(layerBase, { excludeTestServices: true })("PullRequestReviewGuideServic
         const result = yield* runs.settled(service, reference);
         assert.notStrictEqual(result.run?._tag, "Failed", JSON.stringify(result.run));
         assert.deepStrictEqual(result.guide?.stops[0]?.files, [{ path: "feature.txt" }]);
+        yield* Deferred.await(stored);
+      }),
+  );
+
+  it.effect(
+    "writes a guide from a workspace folder's checkout of the pull request's repository",
+    () =>
+      Effect.gen(function* () {
+        const repositories = yield* makeRepositories;
+        const stored = yield* Deferred.make<void>();
+        const service = yield* makeService({
+          ...repositories,
+          folder: true,
+          stored,
+          generate: () => Effect.succeed({ stops: [] }),
+        });
+        yield* service.generate(reference);
+        yield* Deferred.await(stored);
+        assert.strictEqual((yield* service.get(reference)).guide?.headSha, repositories.headSha);
       }),
   );
 });
