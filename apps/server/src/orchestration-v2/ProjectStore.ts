@@ -106,6 +106,8 @@ export class ProjectStoreV2 extends Context.Service<
     readonly listShells: (options?: {
       readonly projectIds?: ReadonlyArray<ProjectId>;
       readonly workspaceRoots?: ReadonlyArray<string>;
+      /** Projects rooted at one of these paths or tracking a folder at one. */
+      readonly coveringPaths?: ReadonlyArray<string>;
     }) => Effect.Effect<ReadonlyArray<OrchestrationProjectShell>, ProjectStoreV2Error>;
   }
 >()("t3/orchestration-v2/ProjectStore/ProjectStoreV2") {}
@@ -121,6 +123,7 @@ export const make = Effect.gen(function* () {
       projectIds: Schema.optional(Schema.Array(ProjectId)),
       workspaceRoot: Schema.optional(Schema.String),
       workspaceRoots: Schema.optional(Schema.Array(Schema.String)),
+      coveringPaths: Schema.optional(Schema.Array(Schema.String)),
       includeDeleted: Schema.Boolean,
     }),
     Result: ProjectDbRow,
@@ -153,6 +156,14 @@ export const make = Effect.gen(function* () {
         ...(request.workspaceRoots === undefined
           ? []
           : [sql.in("workspace_root", request.workspaceRoots)]),
+        ...(request.coveringPaths === undefined
+          ? []
+          : [
+              sql`(workspace_root IN ${sql.in(request.coveringPaths)} OR EXISTS (
+                SELECT 1 FROM json_each(tracked_folders_json) AS folder
+                WHERE json_extract(folder.value, '$.path') IN ${sql.in(request.coveringPaths)}
+              ))`,
+            ]),
       ])}
       ORDER BY created_at ASC, project_id ASC
     `,
@@ -330,12 +341,23 @@ export const make = Effect.gen(function* () {
       return get(projectId).pipe(Effect.map(Option.map(toShell)));
     }),
     listShells: Effect.fn("ProjectStoreV2.listShells")(function (options) {
-      return list({
-        ...(options?.projectIds === undefined ? {} : { projectIds: options.projectIds }),
-        ...(options?.workspaceRoots === undefined
-          ? {}
-          : { workspaceRoots: options.workspaceRoots }),
-      }).pipe(Effect.map((rows) => rows.map(toShell)));
+      return (
+        options?.coveringPaths === undefined
+          ? list({
+              ...(options?.projectIds === undefined ? {} : { projectIds: options.projectIds }),
+              ...(options?.workspaceRoots === undefined
+                ? {}
+                : { workspaceRoots: options.workspaceRoots }),
+            })
+          : selectRows({
+              ...(options.projectIds === undefined ? {} : { projectIds: options.projectIds }),
+              ...(options.workspaceRoots === undefined
+                ? {}
+                : { workspaceRoots: options.workspaceRoots }),
+              coveringPaths: options.coveringPaths,
+              includeDeleted: false,
+            }).pipe(NodeSqliteClient.readOnly, mapError("listShells"))
+      ).pipe(Effect.map((rows) => rows.map(toShell)));
     }),
   });
 });

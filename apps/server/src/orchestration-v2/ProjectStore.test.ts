@@ -105,5 +105,64 @@ it.layer(ProjectStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemor
           assert.strictEqual(yield* owner("C:\\Work\\Repo"), "case-drive");
         }),
     );
+
+    it.effect("lists the projects rooted at a path or tracking a folder at it", () =>
+      Effect.gen(function* () {
+        const projects = yield* ProjectStore.ProjectStoreV2;
+        const at = "2026-03-24T00:00:00.000Z";
+        const meta = { commandId: null, causationEventId: null, correlationId: null, metadata: {} };
+        const create = (id: string, workspaceRoot: string, sequence: number) =>
+          projects.apply({
+            ...meta,
+            aggregateKind: "project",
+            aggregateId: ProjectId.make(id),
+            occurredAt: at,
+            sequence,
+            eventId: EventId.make(`event-${id}`),
+            type: "project.created",
+            payload: {
+              projectId: ProjectId.make(id),
+              title: id,
+              workspaceRoot,
+              defaultModelSelection: null,
+              scripts: [],
+              createdAt: at,
+              updatedAt: at,
+            },
+          });
+        yield* create("covering-root", "/covering/lib", 10);
+        yield* create("covering-folder", "/covering/workspace", 11);
+        yield* create("covering-other", "/covering/other", 12);
+        yield* projects.apply({
+          ...meta,
+          aggregateKind: "project",
+          aggregateId: ProjectId.make("covering-folder"),
+          occurredAt: at,
+          sequence: 13,
+          eventId: EventId.make("event-covering-folder-tracks"),
+          type: "project.meta-updated",
+          payload: {
+            projectId: ProjectId.make("covering-folder"),
+            trackedFolders: [{ path: "/covering/lib", name: "lib" }],
+            updatedAt: at,
+          },
+        });
+        const ids = (shells: ReadonlyArray<{ readonly id: string }>) =>
+          shells.map((shell) => shell.id);
+        assert.deepStrictEqual(
+          ids(yield* projects.listShells({ coveringPaths: ["/covering/lib"] })),
+          ["covering-folder", "covering-root"],
+        );
+        assert.deepStrictEqual(
+          ids(
+            yield* projects.listShells({
+              coveringPaths: ["/covering/lib"],
+              projectIds: [ProjectId.make("covering-folder")],
+            }),
+          ),
+          ["covering-folder"],
+        );
+      }),
+    );
   },
 );

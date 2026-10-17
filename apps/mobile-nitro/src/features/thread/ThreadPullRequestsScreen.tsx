@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
-  pullRequestLinkProject,
+  pullRequestLinkRepositories,
   resolveLinkPullRequestInput,
 } from "@t3tools/client-runtime/pull-request-link-input";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
@@ -210,7 +210,7 @@ export function ThreadPullRequestsScreen() {
     const resolved = resolveLinkPullRequestInput(
       {
         reference,
-        project: pullRequestLinkProject(project?.repositoryIdentity),
+        repositories: pullRequestLinkRepositories(project),
         hasProject: () => true,
       },
       mNow,

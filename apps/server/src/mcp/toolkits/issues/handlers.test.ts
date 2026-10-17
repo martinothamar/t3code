@@ -1,5 +1,6 @@
 import {
   EnvironmentId,
+  IssueOperationError,
   IssueTrackerKind,
   ProjectId,
   ProviderInstanceId,
@@ -426,6 +427,20 @@ describe("issue toolkit handlers", () => {
       expect(result.issues).toMatchObject([{ key: "7", title: "Seven", displayKey: "#7" }]);
       const unlinked = yield* harness.call("unlink_issue", { url: detail.url });
       expect(unlinked.wasLinked).toBe(true);
+    }),
+  );
+
+  it.effect("says a folder's key names none of its repositories, not that it has no tracker", () =>
+    Effect.gen(function* () {
+      const several = new IssueOperationError({
+        operation: "projectScope",
+        detail: "This project's folder holds several repositories, each with its own issues.",
+      });
+      const folder = yield* makeHarness(
+        [],
+        Layer.mock(IssueService.IssueService)({ projectScope: () => Effect.fail(several) }),
+      );
+      expect(yield* folder.call("link_issue", { key: "7" }).pipe(Effect.flip)).toBe(several);
     }),
   );
 });
