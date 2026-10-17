@@ -167,6 +167,8 @@ export const PullRequestComment = Schema.Struct({
   approvalConfirmed: Schema.optional(Schema.Boolean),
   reactions: Schema.optional(Schema.Array(PullRequestReaction)),
   canEdit: Schema.optional(Schema.Boolean),
+  /** A draft in the reader's own unsubmitted review, which nobody else can see yet. */
+  pending: Schema.optional(Schema.Boolean),
 });
 export type PullRequestComment = typeof PullRequestComment.Type;
 
@@ -187,6 +189,8 @@ export const PullRequestThreadComment = Schema.Struct({
   reviewUrl: Schema.optional(Schema.NullOr(Schema.String)),
   reactions: Schema.optional(Schema.Array(PullRequestReaction)),
   canEdit: Schema.optional(Schema.Boolean),
+  /** A draft in the reader's own unsubmitted review, which nobody else can see yet. */
+  pending: Schema.optional(Schema.Boolean),
 });
 export type PullRequestThreadComment = typeof PullRequestThreadComment.Type;
 

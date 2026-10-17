@@ -43,7 +43,10 @@ import * as ServerConfig from "../../../config.ts";
 import * as GitManager from "../../../git/GitManager.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as PullRequestSyncReactor from "../../../orchestration-v2/PullRequestSyncReactor.ts";
-import { PULL_REQUEST_ENDED_CLOSING } from "../../../orchestration-v2/pullRequestWatch.ts";
+import {
+  PULL_REQUEST_ENDED_CLOSING,
+  withAgentMarker,
+} from "../../../orchestration-v2/pullRequestWatch.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
 import {
@@ -799,7 +802,7 @@ const make = Effect.gen(function* () {
           ...(end.oldPath === undefined ? {} : { oldPath: end.oldPath }),
           position: end.position,
           ...(start === undefined ? {} : { startPosition: start.position }),
-          body: comment.body,
+          body: withAgentMarker(comment.body),
         });
       }
       if (diff.nextCursor === null) break;
@@ -1732,7 +1735,8 @@ const make = Effect.gen(function* () {
           });
         }
         const { target, ref } = yield* locate(input);
-        const { body, resolved, reviewThreadId } = input;
+        const { resolved, reviewThreadId } = input;
+        const body = input.body === undefined ? undefined : withAgentMarker(input.body);
         if (reviewThreadId !== undefined) {
           const { resolutionError } = yield* pullRequests
             .respondToThread({
@@ -1774,7 +1778,7 @@ const make = Effect.gen(function* () {
           .submitReview({
             ...ref,
             verdict: input.verdict,
-            body: input.body ?? "",
+            body: withAgentMarker(input.body ?? ""),
             comments,
             ...(input.expectedHeadSha === undefined
               ? {}
