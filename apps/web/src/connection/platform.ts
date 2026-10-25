@@ -309,6 +309,8 @@ const authenticateDesktopSshEnvironment = Effect.fn(
       ),
     });
   }
+  // A build can choose another server release for SSH hosts than its own version.
+  const expectedVersion = bootstrap.remoteServerVersion ?? APP_VERSION;
   const access = yield* Effect.tryPromise({
     try: () => bridge.bootstrapSshBearerSession(bootstrap.httpBaseUrl, pairingToken),
     catch: (cause) => {
@@ -317,7 +319,7 @@ const authenticateDesktopSshEnvironment = Effect.fn(
       // the desktop's runner just minted, and answers 500 on every retry.
       if (
         error._tag === "ConnectionBlockedError" ||
-        descriptor.serverVersion === APP_VERSION ||
+        descriptor.serverVersion === expectedVersion ||
         !error.detail.includes("[ssh_http:500]")
       ) {
         return error;
@@ -325,7 +327,7 @@ const authenticateDesktopSshEnvironment = Effect.fn(
       return new ConnectionBlockedError({
         reason: "configuration",
         detail: m(
-          msg`${{ label: descriptor.label }} runs T3 Code ${{ serverVersion: descriptor.serverVersion }}, but this desktop is ${{ appVersion: APP_VERSION }}, and that server could not accept its pairing. Restart the T3 server on ${{ label: descriptor.label }} so it runs ${{ appVersion: APP_VERSION }}, then retry.`,
+          msg`${{ label: descriptor.label }} runs T3 Code ${{ serverVersion: descriptor.serverVersion }}, but this desktop is ${{ appVersion: expectedVersion }}, and that server could not accept its pairing. Restart the T3 server on ${{ label: descriptor.label }} so it runs ${{ appVersion: expectedVersion }}, then retry.`,
         ),
       });
     },

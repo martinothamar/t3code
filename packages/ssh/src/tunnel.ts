@@ -2350,6 +2350,9 @@ const makeSshEnvironmentManager = Effect.fn("ssh/tunnel.SshEnvironmentManager.ma
           ...(claim === undefined ? {} : { tunnelClaim: claim }),
           remotePort: entry.remotePort,
           ...(entry.remoteServerKind ? { remoteServerKind: entry.remoteServerKind } : {}),
+          ...(runner?.archiveVersion?.trim()
+            ? { remoteServerVersion: runner.archiveVersion.trim() }
+            : {}),
         };
       }),
     );
