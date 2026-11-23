@@ -1835,6 +1835,16 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Commandes de Sandbox utilisées ", ["count"], " fois"],
+        "other": ["Commandes de Sandbox utilisées ", ["count"], " fois"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
@@ -1842,6 +1852,16 @@
       {
         "one": ["Tentative d’utiliser les commandes de l’appareil ", ["count"], " fois"],
         "other": ["Tentative d’utiliser les commandes de l’appareil ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative d’utiliser les commandes de Sandbox ", ["count"], " fois"],
+        "other": ["Tentative d’utiliser les commandes de Sandbox ", ["count"], " fois"]
       }
     ]
   ],

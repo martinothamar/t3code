@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { RelayConnectionRegistration } from "./catalog.ts";
+import { RelayConnectionRegistration, type PlatformConnectionRegistration } from "./catalog.ts";
 import { orchestrationProtocolCompatibilityError } from "./compatibility.ts";
 import { RelayConnectionTarget } from "./model.ts";
 
@@ -18,6 +18,7 @@ import * as PlatformConnectionSource from "../platform/source.ts";
 import * as RelayEnvironmentDiscovery from "../relay/discovery.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as RpcSession from "../rpc/session.ts";
+import * as SandboxEnvironments from "../sandboxes/environments.ts";
 
 export const watchDiscoveredCompatibility = Effect.fn("connection.watchDiscoveredCompatibility")(
   function* () {
@@ -211,11 +212,13 @@ export function layerWithOptions(options: ConnectionLayerOptions) {
     RelayEnvironmentDiscovery.layer,
     layerOnboarding,
     ConnectionResolver.layer,
+    SandboxEnvironments.layer,
   );
   const layerConnectionStartup = Layer.effectDiscard(
     Effect.gen(function* () {
       const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
       const platformSource = yield* PlatformConnectionSource.PlatformConnectionSource;
+      const sandboxes = yield* SandboxEnvironments.SandboxEnvironments;
       yield* watchDiscoveredCompatibility().pipe(Effect.forkScoped);
       yield* registry.start;
       yield* wakeBackedOffDiscoveredEnvironments().pipe(Effect.forkScoped);
@@ -224,13 +227,26 @@ export function layerWithOptions(options: ConnectionLayerOptions) {
       // that has not answered yet. The wait is bounded so a dead one does not block the rest.
       const platformApplied = yield* Deferred.make<void>();
       const markPlatformApplied = Deferred.succeed(platformApplied, undefined);
+      // A host's Sandboxes join the platform's environments; either may change first.
+      const platformRegistrations = yield* SubscriptionRef.make<
+        ReadonlyArray<PlatformConnectionRegistration>
+      >([]);
       yield* platformSource.registrations.pipe(
         Stream.runForEach((registrations) =>
-          registry
-            .reconcilePlatform(registrations)
-            .pipe(Effect.andThen(registrations.length > 0 ? markPlatformApplied : Effect.void)),
+          SubscriptionRef.set(platformRegistrations, registrations),
         ),
         Effect.ensuring(markPlatformApplied),
+        Effect.forkScoped,
+      );
+      yield* Stream.zipLatest(
+        SubscriptionRef.changes(platformRegistrations),
+        SubscriptionRef.changes(sandboxes.registrations),
+      ).pipe(
+        Stream.runForEach(([platform, sandboxRegistrations]) =>
+          registry
+            .reconcilePlatform([...platform, ...sandboxRegistrations])
+            .pipe(Effect.andThen(platform.length > 0 ? markPlatformApplied : Effect.void)),
+        ),
         Effect.forkScoped,
       );
       yield* Deferred.await(platformApplied).pipe(
@@ -238,6 +254,7 @@ export function layerWithOptions(options: ConnectionLayerOptions) {
         Effect.andThen(adoptDiscoveredEnvironments()),
         Effect.forkScoped,
       );
+      yield* SandboxEnvironments.watchSandboxEnvironments().pipe(Effect.forkScoped);
     }).pipe(Effect.withSpan("clientRuntime.connection.application.start")),
   );
   return layerConnectionStartup.pipe(

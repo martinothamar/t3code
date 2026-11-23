@@ -7,6 +7,7 @@ import {
 import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 
+import { sandboxForTarget } from "../sandboxes/target.ts";
 import {
   BearerConnectionProfile,
   type ConnectionCatalogEntry,
@@ -168,10 +169,11 @@ export function isDirectUploadConnection(
   connection: Pick<PreparedConnection, "target" | "httpBaseUrl"> | null,
   tailscalePeer = false,
 ): boolean {
-  const tag = connection?.target._tag;
+  if (connection === null || sandboxForTarget(connection.target) !== null) return false;
+  const tag = connection.target._tag;
   if (tag !== "PrimaryConnectionTarget" && tag !== "BearerConnectionTarget") return false;
   try {
-    const kind = directAddressKind(new URL(connection!.httpBaseUrl).hostname, tailscalePeer);
+    const kind = directAddressKind(new URL(connection.httpBaseUrl).hostname, tailscalePeer);
     return kind === "loopback" || kind === "tailnet" || kind === "vpn";
   } catch {
     return false;

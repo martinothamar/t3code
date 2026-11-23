@@ -5807,12 +5807,30 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已使用 Sandbox 控制 ", ["count"], " 次"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
       "plural",
       {
         "other": ["尝试使用设备控制 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试使用 Sandbox 控制 ", ["count"], " 次"]
       }
     ]
   ],

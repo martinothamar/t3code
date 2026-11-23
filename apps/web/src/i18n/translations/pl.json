@@ -2105,6 +2105,18 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Użyto sterowania Sandboxem ", ["count"], " razy"],
+        "many": ["Użyto sterowania Sandboxem ", ["count"], " razy"],
+        "one": ["Użyto sterowania Sandboxem ", ["count"], " raz"],
+        "other": ["Użyto sterowania Sandboxem ", ["count"], " razy"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
@@ -2114,6 +2126,18 @@
         "many": ["Próbowano użyć sterowania urządzeniem ", ["count"], " razy"],
         "one": ["Próbowano użyć sterowania urządzeniem ", ["count"], " raz"],
         "other": ["Próbowano użyć sterowania urządzeniem ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Próbowano użyć sterowania Sandboxem ", ["count"], " razy"],
+        "many": ["Próbowano użyć sterowania Sandboxem ", ["count"], " razy"],
+        "one": ["Próbowano użyć sterowania Sandboxem ", ["count"], " raz"],
+        "other": ["Próbowano użyć sterowania Sandboxem ", ["count"], " razy"]
       }
     ]
   ],

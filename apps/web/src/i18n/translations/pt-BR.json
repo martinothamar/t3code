@@ -1822,6 +1822,16 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Usou os controles de Sandbox ", ["count"], " vez"],
+        "other": ["Usou os controles de Sandbox ", ["count"], " vezes"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
@@ -1829,6 +1839,16 @@
       {
         "one": ["Tentou usar os controles do dispositivo ", ["count"], " vez"],
         "other": ["Tentou usar os controles do dispositivo ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou usar os controles de Sandbox ", ["count"], " vez"],
+        "other": ["Tentou usar os controles de Sandbox ", ["count"], " vezes"]
       }
     ]
   ],

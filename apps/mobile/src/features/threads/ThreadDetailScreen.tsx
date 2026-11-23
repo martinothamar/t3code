@@ -221,6 +221,7 @@ import {
 } from "./floating-working-status";
 import { ThreadGoalSheet } from "./ThreadGoalSheet";
 import type { ThreadStatusLineModel } from "./thread-context-divider";
+import { useSandboxConnectionStatus } from "../sandboxes/sandboxBanner";
 import {
   derivePendingUserInputMaxHeight,
   ESTIMATED_KEYBOARD_HEIGHT,
@@ -929,16 +930,23 @@ function ThreadDetailBody(
     setGoalSheetThreadKey(null);
   }
   const goalSheetOpen = goalSheetThreadKey === selectedThreadKey && goalPresentation !== null;
+  const sandboxStatus = useSandboxConnectionStatus(
+    props.environmentId,
+    props.onReconnectEnvironment,
+  );
   const floatingStatus = ((): FloatingWorkingStatus | null => {
-    const connectionStatus = connectionFloatingStatus(
-      {
-        connectionError: props.connectionError,
-        connectionState: props.connectionStateLabel,
-        environmentLabel: props.environmentLabel,
-        onReconnect: props.onReconnectEnvironment,
-      },
-      messages,
-    );
+    const connectionStatus =
+      sandboxStatus !== null && props.connectionStateLabel !== "connected"
+        ? sandboxStatus
+        : connectionFloatingStatus(
+            {
+              connectionError: props.connectionError,
+              connectionState: props.connectionStateLabel,
+              environmentLabel: props.environmentLabel,
+              onReconnect: props.onReconnectEnvironment,
+            },
+            messages,
+          );
     if (connectionStatus !== null && !props.draftMode) {
       return connectionStatus;
     }

@@ -1680,12 +1680,30 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Sandbox の操作を ", ["count"], " 回使用しました"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
       "plural",
       {
         "other": ["デバイスの操作を ", ["count"], " 回使用しようとしました"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Sandbox の操作を ", ["count"], " 回使用しようとしました"]
       }
     ]
   ],
