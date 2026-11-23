@@ -5922,12 +5922,30 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Sandbox 제어 ", ["count"], "번 사용함"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
       "plural",
       {
         "other": ["기기 제어 사용 ", ["count"], "회 시도함"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Sandbox 제어 사용 ", ["count"], "회 시도함"]
       }
     ]
   ],

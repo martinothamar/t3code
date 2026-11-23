@@ -23,7 +23,7 @@ describe("environment HTTP API clients", () => {
       const first = recordingClient(toFirst);
       const second = recordingClient(toSecond);
 
-      const client = yield* metadataClient(first, "https://a.test/some/path");
+      const client = yield* metadataClient(first, "https://a.test/path");
       expect(yield* metadataClient(first, "https://a.test/")).toBe(client);
 
       yield* Effect.ignore((yield* metadataClient(first, "https://b.test/")).descriptor());

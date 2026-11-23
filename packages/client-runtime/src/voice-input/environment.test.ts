@@ -9,7 +9,11 @@ import {
   type PreparedConnection,
 } from "../connection/model.ts";
 import * as RpcHttp from "../rpc/http.ts";
-import { installEnvironmentSpeechModel, startSpeechSynthesis } from "./environment.ts";
+import {
+  installEnvironmentSpeechModel,
+  speechStreamUrl,
+  startSpeechSynthesis,
+} from "./environment.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 const PREPARED: PreparedConnection = {
@@ -92,8 +96,8 @@ const SPEECH_PREPARED: PreparedConnection = {
   target: SPEECH_TARGET,
 };
 
-const start = (response: Response) =>
-  startSpeechSynthesis(SPEECH_PREPARED, "local", {
+const start = (response: Response, prepared = SPEECH_PREPARED) =>
+  startSpeechSynthesis(prepared, "local", {
     text: "Hello",
     model: "",
     voice: "",
@@ -111,6 +115,18 @@ describe("startSpeechSynthesis", () => {
     }),
   );
 
+  it.effect("streams from below a host's path, as a Sandbox is", () =>
+    Effect.gen(function* () {
+      const result = yield* start(Response.json({ token: "stream-token" }), {
+        ...SPEECH_PREPARED,
+        httpBaseUrl: "https://host.test/sandbox/worker/",
+      });
+      expect(result.url).toBe(
+        "https://host.test/sandbox/worker/api/voice/synthesis/audio?token=stream-token",
+      );
+    }),
+  );
+
   it.effect("fails with the environment's speech error instead of a fetch failure", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(
@@ -125,4 +141,23 @@ describe("startSpeechSynthesis", () => {
       expect(error.message).toBe("Download a local speech model in Settings → Voice.");
     }),
   );
+});
+
+const ticketUrlFor = (httpBaseUrl: string) =>
+  RpcHttp.makeEnvironmentHttpApiUrlBuilder(httpBaseUrl).auth.webSocketTicketFor({
+    params: { use: "media" },
+  });
+
+describe("speechStreamUrl", () => {
+  it.each([
+    ["at the origin's root", "https://host.test:3773", "wss://host.test:3773/ws/voice"],
+    [
+      "below a host's path, as a Sandbox is",
+      "https://host.test/sandbox/worker/",
+      "wss://host.test/sandbox/worker/ws/voice",
+    ],
+    ["over plain http", "http://127.0.0.1:3773/", "ws://127.0.0.1:3773/ws/voice"],
+  ])("streams from the server that issued the ticket, %s", (_name, httpBaseUrl, expected) => {
+    expect(speechStreamUrl(ticketUrlFor(httpBaseUrl)).toString()).toBe(expected);
+  });
 });

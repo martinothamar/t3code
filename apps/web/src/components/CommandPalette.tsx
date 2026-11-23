@@ -242,6 +242,7 @@ import {
   reduceCommandPaletteSearchState,
   type SearchOverlayMode,
 } from "./CommandPalette.logic";
+import { useSandboxPaletteItems } from "../sandboxes/sandboxPaletteItems";
 import { resolveEnvironmentOptionLabel } from "./BranchToolbar.logic";
 import { CommandPaletteContent, type PendingInputSelection } from "./CommandPaletteContent";
 import {
@@ -468,6 +469,7 @@ function OpenCommandPaletteDialog(props: {
   const [workspaceFolder] = useState(() =>
     props.openIntent?.kind === "change-workspace-folder" ? props.openIntent.target : null,
   );
+  const sandboxPaletteItems = useSandboxPaletteItems();
   // Keyed by palette session: the intent and restored search only seed this
   // mount, and closing must not change what the closing palette shows.
   const [initialSearch] = useState(() => {
@@ -1828,6 +1830,8 @@ function OpenCommandPaletteDialog(props: {
     },
   };
   actionItems.push(addProjectAction);
+
+  actionItems.push(...sandboxPaletteItems);
 
   if (wslAddProjectEnvironmentOption) {
     actionItems.push({

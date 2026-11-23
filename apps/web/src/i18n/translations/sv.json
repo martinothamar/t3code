@@ -1811,6 +1811,16 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Använde Sandbox-kontroller ", ["count"], " gång"],
+        "other": ["Använde Sandbox-kontroller ", ["count"], " gånger"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
@@ -1818,6 +1828,16 @@
       {
         "one": ["Försökte använda enhetsstyrning ", ["count"], " gång"],
         "other": ["Försökte använda enhetsstyrning ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte använda Sandbox-kontroller ", ["count"], " gång"],
+        "other": ["Försökte använda Sandbox-kontroller ", ["count"], " gånger"]
       }
     ]
   ],

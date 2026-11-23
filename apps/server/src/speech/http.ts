@@ -100,12 +100,15 @@ const withoutCatalogHostPaths = Effect.fnUntraced(function* (catalog: SpeechSynt
 
 const OPENROUTER_CALLBACK_PATH = "/api/voice/cloud/openrouter/callback";
 
-/** OpenRouter returns only to https, or to this machine over http. */
+/**
+ * OpenRouter returns only to https, or to this machine over http. The path can sit below a base,
+ * as a Sandbox's does on the host that relays it.
+ */
 function isOpenRouterCallback(value: string) {
   try {
     const url = new URL(value);
     return (
-      url.pathname === OPENROUTER_CALLBACK_PATH &&
+      url.pathname.endsWith(OPENROUTER_CALLBACK_PATH) &&
       !url.username &&
       !url.password &&
       (url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost"))
