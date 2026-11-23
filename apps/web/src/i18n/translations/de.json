@@ -1761,6 +1761,16 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Sandbox-Steuerung ", ["count"], "-mal verwendet"],
+        "other": ["Sandbox-Steuerung ", ["count"], "-mal verwendet"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
@@ -1768,6 +1778,16 @@
       {
         "one": ["Versucht, die Gerätesteuerung ", ["count"], "-mal zu verwenden"],
         "other": ["Versucht, die Gerätesteuerung ", ["count"], "-mal zu verwenden"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, die Sandbox-Steuerung ", ["count"], "-mal zu verwenden"],
+        "other": ["Versucht, die Sandbox-Steuerung ", ["count"], "-mal zu verwenden"]
       }
     ]
   ],

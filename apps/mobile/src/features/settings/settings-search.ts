@@ -22,6 +22,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`remote`,
     "tailscale",
   ],
+  SettingsSandboxes: ["agentctl", "sandbox", "vm", "manifest folders", "start", "stop"],
   SettingsNotifications: [
     msg({ context: "settings search keyword" })`push`,
     msg({ context: "settings search keyword" })`alerts`,

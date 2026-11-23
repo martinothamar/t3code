@@ -1726,6 +1726,16 @@
       }
     ]
   ],
+  "bafdfc0bd69a5d88": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Used Sandbox controls ", ["count"], " time"],
+        "other": ["Used Sandbox controls ", ["count"], " times"]
+      }
+    ]
+  ],
   "527bcefa90d24de5": [
     [
       "count",
@@ -1733,6 +1743,16 @@
       {
         "one": ["Tried to use device controls ", ["count"], " time"],
         "other": ["Tried to use device controls ", ["count"], " times"]
+      }
+    ]
+  ],
+  "4f2373be111e338c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to use Sandbox controls ", ["count"], " time"],
+        "other": ["Tried to use Sandbox controls ", ["count"], " times"]
       }
     ]
   ],
