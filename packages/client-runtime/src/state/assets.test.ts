@@ -36,6 +36,7 @@ import {
   isAssetUrlRefused,
   retainShownAssetUrl,
 } from "./assets.ts";
+import { resolveAssetUrl } from "./assetUrlMinter.ts";
 
 describe("project favicon URLs", () => {
   it.effect("mints one URL per environment, folder and icon path, shared by its readers", () => {
@@ -540,5 +541,25 @@ describe("retainShownAssetUrl", () => {
       retainShownAssetUrl(shown, "image", denied, isAssetUrlRefused(denied, "offline", false)),
     ).toBeNull();
     expect(retainShownAssetUrl(shown, "other", { _tag: "Loading" }, false)).toBeNull();
+  });
+});
+
+describe("resolveAssetUrl", () => {
+  it("serves the server's root paths below the environment's base path", () => {
+    expect(
+      resolveAssetUrl("http://host.test:3773/sandbox/worker-1/", "/api/assets/token/a.png?v=2"),
+    ).toBe("http://host.test:3773/sandbox/worker-1/api/assets/token/a.png?v=2");
+    expect(resolveAssetUrl("https://remote.test", "/api/assets/token/a.png")).toBe(
+      "https://remote.test/api/assets/token/a.png",
+    );
+  });
+
+  it("leaves absolute URLs alone", () => {
+    expect(resolveAssetUrl("http://host.test/sandbox/worker-1/", "https://cdn.test/a.png")).toBe(
+      "https://cdn.test/a.png",
+    );
+    expect(resolveAssetUrl("http://host.test/sandbox/worker-1/", "//cdn.test/a.png")).toBe(
+      "http://cdn.test/a.png",
+    );
   });
 });

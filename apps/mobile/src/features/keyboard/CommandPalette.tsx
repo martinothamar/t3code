@@ -85,6 +85,7 @@ import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
 import { threadOpens } from "../../state/threadOpens";
+import { useOffersSandboxes } from "../sandboxes/useSandboxes";
 
 const PALETTE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -304,6 +305,7 @@ export function CommandPalette(props: {
   // Without providers, so a provider status push leaves the palette alone.
   const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
   const startTriage = useStartTriage();
+  const offersSandboxes = useOffersSandboxes();
   const draftEnvironmentId = useActiveNewTaskEnvironmentId();
   const triageEnvironmentId = pickTriageEnvironment({
     // The route names the machine even before the thread shell loads.
@@ -417,6 +419,34 @@ export function CommandPalette(props: {
         ],
         run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
       });
+    }
+    if (offersSandboxes) {
+      actions.push(
+        {
+          key: "sandboxes",
+          kind: "action",
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- the fork's Sandboxes UI is English
+          title: "Open Sandboxes",
+          searchTerms: [
+            "sandboxes",
+            "agentctl",
+            "start",
+            "stop",
+            "delete",
+            "manifest folders",
+            "vm",
+          ],
+          run: () => openSettings(navigation, "SettingsSandboxes"),
+        },
+        {
+          key: "newSandbox",
+          kind: "action",
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- the fork's Sandboxes UI is English
+          title: "New Sandbox…",
+          searchTerms: ["new sandbox", "create sandbox", "agentctl", "apply", "manifest", "vm"],
+          run: () => openSettings(navigation, "SettingsSandboxNew"),
+        },
+      );
     }
     if (canTriage) {
       const triageEnvironmentLabel = savedConnectionsById[triageEnvironmentId]?.environmentLabel;
@@ -590,6 +620,7 @@ export function CommandPalette(props: {
     canMoveThreads,
     canMoveWorkspace,
     navigation,
+    offersSandboxes,
     projects,
     sidebarOrderedProjects,
     runCommand,

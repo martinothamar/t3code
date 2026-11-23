@@ -21,6 +21,7 @@ import {
   installEnvironmentSpeechModel,
   isSpeechModelBusyError,
   requireCloudSpeechKey,
+  speechStreamUrl,
   startSpeechSynthesis,
   transcribeEnvironmentPcm,
 } from "./environment.ts";
@@ -106,8 +107,8 @@ const SPEECH_PREPARED: PreparedConnection = {
   target: SPEECH_TARGET,
 };
 
-const start = (response: Response) =>
-  startSpeechSynthesis(SPEECH_PREPARED, "local", {
+const start = (response: Response, prepared = SPEECH_PREPARED) =>
+  startSpeechSynthesis(prepared, "local", {
     text: "Hello",
     model: "",
     voice: "",
@@ -122,6 +123,18 @@ describe("startSpeechSynthesis", () => {
         url: "https://environment.example.test/api/voice/synthesis/audio?token=stream-token",
         token: "stream-token",
       });
+    }),
+  );
+
+  it.effect("streams from below a host's path, as a Sandbox is", () =>
+    Effect.gen(function* () {
+      const result = yield* start(Response.json({ token: "stream-token" }), {
+        ...SPEECH_PREPARED,
+        httpBaseUrl: "https://host.test/sandbox/worker/",
+      });
+      expect(result.url).toBe(
+        "https://host.test/sandbox/worker/api/voice/synthesis/audio?token=stream-token",
+      );
     }),
   );
 
@@ -257,4 +270,23 @@ describe("requireCloudSpeechKey", () => {
       ]);
     }),
   );
+});
+
+const ticketUrlFor = (httpBaseUrl: string) =>
+  RpcHttp.makeEnvironmentHttpApiUrlBuilder(httpBaseUrl).auth.webSocketTicketFor({
+    params: { use: "media" },
+  });
+
+describe("speechStreamUrl", () => {
+  it.each([
+    ["at the origin's root", "https://host.test:3773", "wss://host.test:3773/ws/voice"],
+    [
+      "below a host's path, as a Sandbox is",
+      "https://host.test/sandbox/worker/",
+      "wss://host.test/sandbox/worker/ws/voice",
+    ],
+    ["over plain http", "http://127.0.0.1:3773/", "ws://127.0.0.1:3773/ws/voice"],
+  ])("streams from the server that issued the ticket, %s", (_name, httpBaseUrl, expected) => {
+    expect(speechStreamUrl(ticketUrlFor(httpBaseUrl)).toString()).toBe(expected);
+  });
 });

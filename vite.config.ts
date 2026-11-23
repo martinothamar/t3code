@@ -310,6 +310,10 @@ export const untranslatedCopy = {
     "**/{test-fixtures,*TestFixtures}.ts",
     "apps/mobile/src/features/development/**",
     "packages/client-runtime/src/rpc/**",
+    // The fork's Sandboxes UI is English in every locale.
+    "apps/web/src/sandboxes/**",
+    "apps/mobile/src/features/sandboxes/**",
+    "packages/client-runtime/src/sandboxes/**",
   ],
   rules: { "t3code/no-untranslated-copy": "error" as const },
 };
