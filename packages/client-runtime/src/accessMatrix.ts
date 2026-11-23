@@ -18,6 +18,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { type M, msg, type Msg, part, plural } from "gt-i18n";
 
+import { sandboxForTarget } from "./sandboxes/target.ts";
 import { toServerClock } from "./clock.ts";
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
 import { managedCapabilityDenial } from "./contractLabels.ts";
@@ -65,7 +66,10 @@ export interface AccessEnvironment extends MatrixEnvironment {
   readonly scopes: ReadonlyArray<AuthEnvironmentScope> | null;
 }
 
-/** Who can reach each environment that is switched on, whatever the Settings filter shows. */
+/**
+ * Who can reach each environment that is switched on, whatever the Settings filter shows. Sandboxes
+ * are left out: their clients pair through the host, and no address of theirs works in a link.
+ */
 export function createAccessEnvironmentsAtom(input: {
   readonly presentationsAtom: Atom.Atom<ReadonlyMap<EnvironmentId, EnvironmentPresentation>>;
   readonly sessionStateAtom: (
@@ -89,6 +93,7 @@ export function createAccessEnvironmentsAtom(input: {
     Atom.make((get): AccessEnvironment | null => {
       const presentation = get(input.presentationsAtom).get(environmentId);
       if (presentation === undefined || !presentation.entry.enabled) return null;
+      if (sandboxForTarget(presentation.entry.target) !== null) return null;
       const online = presentation.connection.phase === "connected";
       const config = presentation.serverConfig;
       const sessionResult = online ? get(input.sessionStateAtom(environmentId)) : null;

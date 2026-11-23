@@ -35,6 +35,7 @@ import { filterSettingsSections, type SettingsSearchRow } from "./settings-searc
 import { usePaneRole } from "../../components/ui/Pane";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { openAccount } from "../layout/account-presentation";
+import { useOffersSandboxes } from "../sandboxes/useSandboxes";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -113,6 +114,7 @@ interface SettingsListSection {
 
 function ConfiguredSettingsRouteScreen() {
   const gt = useGT();
+  const sandboxes = useSandboxesRow();
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
   const { user } = useUser();
   const { savedConnectionsById } = useSavedRemoteConnections();
@@ -135,6 +137,7 @@ function ConfiguredSettingsRouteScreen() {
         },
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
+        ...sandboxes,
         {
           id: "SettingsNotifications",
           icon: "bell.badge",
@@ -149,14 +152,30 @@ function ConfiguredSettingsRouteScreen() {
 function LocalSettingsRouteScreen() {
   const gt = useGT();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const sandboxes = useSandboxesRow();
   return (
     <SettingsList
       connections={[
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
+        ...sandboxes,
       ]}
     />
   );
+}
+
+/** Sandboxes, while a connected host can reach agentctl. */
+function useSandboxesRow(): SettingsListRow[] {
+  if (!useOffersSandboxes()) return [];
+  return [
+    {
+      id: "SettingsSandboxes",
+      icon: "cube",
+      // oxlint-disable-next-line t3code/no-untranslated-copy -- the fork's Sandboxes UI is English
+      label: "Sandboxes",
+      target: "SettingsSandboxes",
+    },
+  ];
 }
 
 function environmentsRow(label: string, count: number): SettingsListRow {

@@ -556,8 +556,12 @@
   "26cb6119cdefb0ca": [["count", "plural", { "few": ["Użyto przeglądarki ", ["count"], " razy"], "many": ["Użyto przeglądarki ", ["count"], " razy"], "one": ["Użyto przeglądarki ", ["count"], " raz"], "other": ["Użyto przeglądarki ", ["count"], " razy"] }]],
   "b66ced4e55bae19f": [["count", "plural", { "few": ["Próbowano użyć przeglądarki ", ["count"], " razy"], "many": ["Próbowano użyć przeglądarki ", ["count"], " razy"], "one": ["Próbowano użyć przeglądarki ", ["count"], " raz"], "other": ["Próbowano użyć przeglądarki ", ["count"], " razy"] }]],
   "d8865a052fc68f70": [["count", "plural", { "few": ["Użyto sterowania urządzeniem ", ["count"], " razy"], "many": ["Użyto sterowania urządzeniem ", ["count"], " razy"], "one": ["Użyto sterowania urządzeniem ", ["count"], " raz"], "other": ["Użyto sterowania urządzeniem ", ["count"], " razy"] }]],
+  "bafdfc0bd69a5d88": [["count", "plural", { "few": ["Użyto sterowania Sandboxem ", ["count"], " razy"], "many": ["Użyto sterowania Sandboxem ", ["count"], " razy"], "one": ["Użyto sterowania Sandboxem ", ["count"], " raz"], "other": ["Użyto sterowania Sandboxem ", ["count"], " razy"] }]],
   "527bcefa90d24de5": [
     ["count", "plural", { "few": ["Próbowano użyć sterowania urządzeniem ", ["count"], " razy"], "many": ["Próbowano użyć sterowania urządzeniem ", ["count"], " razy"], "one": ["Próbowano użyć sterowania urządzeniem ", ["count"], " raz"], "other": ["Próbowano użyć sterowania urządzeniem ", ["count"], " razy"] }]
+  ],
+  "4f2373be111e338c": [
+    ["count", "plural", { "few": ["Próbowano użyć sterowania Sandboxem ", ["count"], " razy"], "many": ["Próbowano użyć sterowania Sandboxem ", ["count"], " razy"], "one": ["Próbowano użyć sterowania Sandboxem ", ["count"], " raz"], "other": ["Próbowano użyć sterowania Sandboxem ", ["count"], " razy"] }]
   ],
   "44ffe89f0d8b4186": [
     ["count", "plural", { "few": ["Sprawdzono możliwości orkiestracji ", ["count"], " razy"], "many": ["Sprawdzono możliwości orkiestracji ", ["count"], " razy"], "one": ["Sprawdzono możliwości orkiestracji ", ["count"], " raz"], "other": ["Sprawdzono możliwości orkiestracji ", ["count"], " razy"] }]

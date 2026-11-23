@@ -25,6 +25,7 @@ import {
   revokeDevice,
   withUnansweredPlaces,
 } from "./accessMatrix.ts";
+import { sandboxConnectionId } from "./sandboxes/target.ts";
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
 import { environmentAccessLists } from "./environmentAccess.ts";
 import { RemoteEnvironmentAuthTimeoutError } from "./rpc/http.ts";
@@ -285,6 +286,39 @@ describe("access clients", () => {
     expect(read()).toEqual(["failed", null, true]);
     registry.set(changes, snapshot);
     expect(read()).toEqual(["ready", 1, false]);
+  });
+
+  it("leaves out agentctl Sandboxes, which pair through their host", () => {
+    const presentation = (target: object) =>
+      ({
+        entry: { enabled: true, target },
+        connection: { phase: "offline" },
+        serverConfig: null,
+      }) as unknown as EnvironmentPresentation;
+    const host = EnvironmentId.make("host");
+    const sandbox = EnvironmentId.make("sandbox");
+    const atom = createAccessEnvironmentsAtom({
+      presentationsAtom: Atom.make(
+        new Map([
+          [host, presentation({ _tag: "PrimaryConnectionTarget", label: "host" })],
+          [
+            sandbox,
+            presentation({
+              _tag: "BearerConnectionTarget",
+              connectionId: sandboxConnectionId(host, "worker", sandbox),
+              label: "worker (host)",
+            }),
+          ],
+        ]),
+      ),
+      sessionStateAtom: () => Atom.make(AsyncResult.initial()),
+      accessChanges: () => Atom.make(AsyncResult.initial()),
+    });
+    expect(
+      AtomRegistry.make()
+        .get(atom)
+        .map(({ environmentId }) => environmentId),
+    ).toEqual([host]);
   });
 
   it("does not take an environment's word for which key is this device's", () => {

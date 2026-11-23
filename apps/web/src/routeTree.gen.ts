@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WrappedRouteImport } from './routes/wrapped'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as SandboxesRouteImport } from './routes/sandboxes'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as GuestRouteImport } from './routes/guest'
 import { Route as ConnectAgentRouteImport } from './routes/connect-agent'
@@ -66,6 +67,11 @@ const WrappedRoute = WrappedRouteImport.update({
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SandboxesRoute = SandboxesRouteImport.update({
+  id: '/sandboxes',
+  path: '/sandboxes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PairRoute = PairRouteImport.update({
@@ -314,6 +320,7 @@ export interface FileRoutesByFullPath {
   '/connect-agent': typeof ConnectAgentRoute
   '/guest': typeof GuestRoute
   '/pair': typeof PairRoute
+  '/sandboxes': typeof SandboxesRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
   '/issues': typeof ChatIssuesRoute
@@ -362,6 +369,7 @@ export interface FileRoutesByTo {
   '/connect-agent': typeof ConnectAgentRoute
   '/guest': typeof GuestRoute
   '/pair': typeof PairRoute
+  '/sandboxes': typeof SandboxesRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
   '/issues': typeof ChatIssuesRoute
@@ -413,6 +421,7 @@ export interface FileRoutesById {
   '/connect-agent': typeof ConnectAgentRoute
   '/guest': typeof GuestRoute
   '/pair': typeof PairRoute
+  '/sandboxes': typeof SandboxesRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
   '/_chat/issues': typeof ChatIssuesRoute
@@ -465,6 +474,7 @@ export interface FileRouteTypes {
     | '/connect-agent'
     | '/guest'
     | '/pair'
+    | '/sandboxes'
     | '/welcome'
     | '/wrapped'
     | '/issues'
@@ -513,6 +523,7 @@ export interface FileRouteTypes {
     | '/connect-agent'
     | '/guest'
     | '/pair'
+    | '/sandboxes'
     | '/welcome'
     | '/wrapped'
     | '/issues'
@@ -563,6 +574,7 @@ export interface FileRouteTypes {
     | '/connect-agent'
     | '/guest'
     | '/pair'
+    | '/sandboxes'
     | '/welcome'
     | '/wrapped'
     | '/_chat/issues'
@@ -614,6 +626,7 @@ export interface RootRouteChildren {
   ConnectAgentRoute: typeof ConnectAgentRoute
   GuestRoute: typeof GuestRoute
   PairRoute: typeof PairRoute
+  SandboxesRoute: typeof SandboxesRoute
   WelcomeRoute: typeof WelcomeRoute
   WrappedRoute: typeof WrappedRoute
   ProjectsProjectKeyRoute: typeof ProjectsProjectKeyRoute
@@ -634,6 +647,13 @@ declare module '@tanstack/react-router' {
       path: '/welcome'
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sandboxes': {
+      id: '/sandboxes'
+      path: '/sandboxes'
+      fullPath: '/sandboxes'
+      preLoaderRoute: typeof SandboxesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pair': {
@@ -1063,6 +1083,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConnectAgentRoute: ConnectAgentRoute,
   GuestRoute: GuestRoute,
   PairRoute: PairRoute,
+  SandboxesRoute: SandboxesRoute,
   WelcomeRoute: WelcomeRoute,
   WrappedRoute: WrappedRoute,
   ProjectsProjectKeyRoute: ProjectsProjectKeyRoute,

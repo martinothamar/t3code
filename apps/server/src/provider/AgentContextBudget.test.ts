@@ -17,6 +17,7 @@ import * as McpServer from "effect/ai/McpServer";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import * as AgentctlSandboxes from "../agentctl/AgentctlSandboxes.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
@@ -233,6 +234,7 @@ const layerVcs = Layer.mergeAll(
   GitVcsDriver.layer,
   VcsDriverRegistry.layer,
   Layer.effect(DeviceService.DeviceService, DeviceService.makeWithHosts(new Map())),
+  AgentctlSandboxes.layer,
   Layer.effect(
     TerminalManager.TerminalManager,
     Effect.flatMap(ServerConfig.ServerConfig, (config) =>

@@ -1,4 +1,5 @@
 import { resolveAccessEnvironmentId } from "@t3tools/client-runtime/environment-access";
+import { sandboxForTarget } from "@t3tools/client-runtime/sandboxes";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
@@ -7,16 +8,18 @@ import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 /**
  * The environments Sharing & access manages, the one `requested` resolves to, and its name.
  * The MCP wizard uses the same, so both name an environment alike. A desktop-local WSL backend
- * runs its own server with its own access, so it is a candidate too.
+ * runs its own server with its own access, so it is a candidate too. A Sandbox's clients pair
+ * through its host, so it is not.
  */
 export function useAccessEnvironment(requested: EnvironmentId | null) {
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const candidates = environments.filter(
     (environment) =>
-      environment.environmentId === primaryEnvironmentId ||
-      environment.environmentId === requested ||
-      environment.entry.enabled,
+      sandboxForTarget(environment.entry.target) === null &&
+      (environment.environmentId === primaryEnvironmentId ||
+        environment.environmentId === requested ||
+        environment.entry.enabled),
   );
   const environmentId = resolveAccessEnvironmentId({
     primaryEnvironmentId,

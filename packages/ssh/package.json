@@ -7,6 +7,7 @@
     "./command": "./src/command.ts",
     "./config": "./src/config.ts",
     "./errors": "./src/errors.ts",
+    "./remoteServerOverrides": "./src/remoteServerOverrides.ts",
     "./tunnel": "./src/tunnel.ts"
   },
   "scripts": {

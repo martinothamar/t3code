@@ -1,6 +1,7 @@
 import type { AssetCreateUrlInput } from "@t3tools/contracts/assets";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { environmentServerUrl } from "@t3tools/shared/advertisedEndpoint";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,9 +14,14 @@ export const ASSET_URL_MAX_IN_FLIGHT = 6;
 
 const requestAssetUrl = (input: AssetCreateUrlInput) => request(WS_METHODS.assetsCreateUrl, input);
 
+// The server names its own paths from its root, which is the base URL's directory.
 export function resolveAssetUrl(httpBaseUrl: string, relativeUrl: string): string | null {
   try {
-    return new URL(relativeUrl, httpBaseUrl).toString();
+    return (
+      relativeUrl.startsWith("/") && !relativeUrl.startsWith("//")
+        ? environmentServerUrl(httpBaseUrl, relativeUrl)
+        : new URL(relativeUrl, httpBaseUrl)
+    ).toString();
   } catch {
     return null;
   }

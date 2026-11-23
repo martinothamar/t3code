@@ -1,4 +1,5 @@
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
+import { sandboxForTarget } from "@t3tools/client-runtime/sandboxes";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -44,12 +45,17 @@ export function folderDropTarget(input: {
     : "remote";
 }
 
-// A direct saved connection to loopback shares the desktop's filesystem; SSH forwards do not.
+// A direct saved connection to loopback shares the desktop's filesystem; SSH forwards and
+// Sandboxes a loopback host relays do not.
 function isSavedLoopbackConnection({
   target,
   httpBaseUrl,
 }: Pick<PreparedConnection, "target" | "httpBaseUrl">): boolean {
-  if (target._tag !== "BearerConnectionTarget" || isDesktopLocalConnectionTarget(target)) {
+  if (
+    target._tag !== "BearerConnectionTarget" ||
+    isDesktopLocalConnectionTarget(target) ||
+    sandboxForTarget(target) !== null
+  ) {
     return false;
   }
   try {

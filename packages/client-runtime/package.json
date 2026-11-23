@@ -192,6 +192,7 @@
     "./state/shell": "./src/state/shell.ts",
     "./state/unstarted-thread-model": "./src/state/unstartedThreadModel.ts",
     "./state/issue-trackers": "./src/state/issueTrackers.ts",
+    "./state/sandboxes": "./src/state/sandboxes.ts",
     "./state/source-control": "./src/state/sourceControl.ts",
     "./state/terminal": "./src/state/terminal.ts",
     "./state/threads": "./src/state/threads.ts",
@@ -305,7 +306,14 @@
     "./composer-editor/inline-context-references": "./src/composerEditor/inlineContextReferences.ts",
     "./composer-editor/selection": "./src/composerEditor/selection.ts",
     "./composer-editor/attachment-insertion": "./src/composerEditor/attachmentInsertion.ts",
-    "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts"
+    "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts",
+    "./sandboxes": "./src/sandboxes/environments.ts",
+    "./sandboxes/projects": "./src/sandboxes/projects.ts",
+    "./sandboxes/settings-seed": "./src/sandboxes/settingsSeed.ts",
+    "./sandboxes/presentation": "./src/sandboxes/presentation.ts",
+    "./sandboxes/actions": "./src/sandboxes/actions.ts",
+    "./sandboxes/manifest-agents": "./src/sandboxes/manifestAgents.ts",
+    "./sandboxes/manifest-folders": "./src/sandboxes/manifestFolders.ts"
   },
   "dependencies": {
     "@pierre/diffs": "catalog:",

@@ -143,6 +143,7 @@ import {
 } from "../Sidebar.snooze";
 import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
+import { SandboxHostSuffix } from "../../sandboxes/SandboxHostSuffix";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -1665,6 +1666,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             dir={textDirection(props.projectDisplayName)}
           >
             {props.projectDisplayName}
+            <SandboxHostSuffix environmentId={props.thread.environmentId} />
           </span>
         ) : null;
       case "environment":
