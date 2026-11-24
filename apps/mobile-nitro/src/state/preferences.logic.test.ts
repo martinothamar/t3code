@@ -97,7 +97,6 @@ describe("decodePreferences", () => {
         hidden: ["projectName", "environment:wide", "pullRequest", "issues", "subagents"],
         keep: [],
       },
-      connectionTracesEnabled: false,
       threadListWorkingShelfExpanded: true,
       threadListSnoozedShelfExpanded: true,
       threadListSettledShelfExpanded: false,
