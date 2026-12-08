@@ -710,7 +710,6 @@ describe("RemoteEnvironmentAuthorization", () => {
       }).pipe(Effect.provide(harness.layer));
 
       expect(authorized.socketUrl).toContain("wsTicket=cached-ticket");
-      expect(authorized.socketUrl).toContain("connectionMethod=relay");
       expect(yield* Ref.get(harness.bootstrapCalls)).toBe(0);
       // The descriptor is read beside the ticket, so the connect needs no later read.
       expect(authorized.descriptor).toMatchObject({ environmentId: ENVIRONMENT_ID });
@@ -750,7 +749,8 @@ describe("RemoteEnvironmentAuthorization", () => {
 
       expect(authorized.httpBaseUrl).toBe("http://192.168.1.10:3773/");
       expect(authorized.socketUrl).toMatch(/^ws:\/\/192\.168\.1\.10:3773\/ws\?/);
-      expect(new URL(authorized.socketUrl).searchParams.get("connectionMethod")).toBe("direct");
+      // Fork builds send no analytics-only connection metadata.
+      expect(new URL(authorized.socketUrl).searchParams.get("connectionMethod")).toBeNull();
       expect(yield* Ref.get(harness.bootstrapCalls)).toBe(0);
       expect(harness.fetch.calls.map(([url]) => String(url))).toEqual([
         "http://192.168.1.10:3773/.well-known/t3/environment",
