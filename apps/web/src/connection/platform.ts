@@ -46,7 +46,7 @@ import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { APP_VERSION } from "../branding";
-import { getClientLabs, getClientTelemetryTier } from "../cloud/publicConfig";
+import { getClientLabs } from "../cloud/publicConfig";
 import { requestSessionStateEffect } from "../environments/primary/auth";
 import { readDesktopPrimaryBearerToken } from "../environments/primary/desktopAuth";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
@@ -413,10 +413,8 @@ const ANALYTICS_DEVICE_ID_KEY = "t3code:analytics-device-id";
 
 // Lives as long as this browser profile's site data. Storage can be blocked, which only drops the id.
 const analyticsDevice = {
-  enabled: () => {
-    const tier = getClientTelemetryTier();
-    return tier !== null && tier !== "off";
-  },
+  // Fork clients keep analytics out of the handshake, also with hosts that send telemetry.
+  enabled: () => false,
   labs: getClientLabs,
   id: Effect.sync(
     Option.liftThrowable(() => {

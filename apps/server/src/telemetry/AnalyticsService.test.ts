@@ -21,6 +21,7 @@ import type { ServerSettings as Settings } from "@t3tools/contracts/settings";
 
 import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import { layerProductAnalytics } from "../server.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AnalyticsService from "./AnalyticsService.ts";
 
@@ -51,6 +52,7 @@ interface Harness {
   readonly statuses?: ReadonlyArray<number>;
   /** The first send waits for this before the endpoint answers it. */
   readonly holdFirstSend?: Effect.Effect<void>;
+  readonly layer?: typeof AnalyticsService.layer | typeof layerProductAnalytics;
 }
 
 /** Runs `program` against the service and returns every batch it posted. */
@@ -58,7 +60,14 @@ const sentBy = <E>(
   program: (
     analytics: AnalyticsService.AnalyticsService["Service"],
   ) => Effect.Effect<void, E, never>,
-  { env = {}, policy, settings = {}, statuses = [204], holdFirstSend }: Harness = {},
+  {
+    env = {},
+    policy,
+    settings = {},
+    statuses = [204],
+    holdFirstSend,
+    layer = AnalyticsService.layer,
+  }: Harness = {},
 ) =>
   Effect.gen(function* () {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
@@ -73,7 +82,7 @@ const sentBy = <E>(
     );
     yield* Effect.flatMap(AnalyticsService.AnalyticsService, program).pipe(
       Effect.provide(
-        AnalyticsService.layer.pipe(
+        layer.pipe(
           Layer.provide(
             Layer.mergeAll(
               ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-" }),
@@ -357,6 +366,37 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         }),
       { settings: { telemetryTierUpdatedAt: "2026-02-01T00:00:00.000Z" } },
     ),
+  );
+
+  it.effect("the fork's server sends nothing and refuses every level", () =>
+    Effect.gen(function* () {
+      const batches = yield* sentBy(
+        (analytics) =>
+          Effect.gen(function* () {
+            const owners = [{ source: "device", ownerId: "a".repeat(64) }] as const;
+            const error = yield* Effect.flip(analytics.setTier({ tier: "full", raise: true }));
+            assert.equal(error._tag, "TelemetryLockedError");
+            assert.equal(sendingTelemetryTier(yield* analytics.status), "off");
+            assert.isFalse(yield* analytics.record("provider.turn.completed", TURN));
+            assert.isFalse(
+              yield* analytics.recordError({
+                runtime: "server",
+                source: "defect",
+                errorTag: "TypeError",
+              }),
+            );
+            yield* analytics.recordOwners(owners, "client");
+            yield* Effect.scoped(analytics.watchOwners(owners, "client"));
+            yield* analytics.flush;
+          }),
+        {
+          env: { T3CODE_TELEMETRY_TIER: "full", T3CODE_TELEMETRY_ENABLED: "true" },
+          settings: { telemetryTier: "full" },
+          layer: layerProductAnalytics,
+        },
+      );
+      assert.lengthOf(batches, 0);
+    }),
   );
 
   it.effect("a lock refuses a saved choice", () =>

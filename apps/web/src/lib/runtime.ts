@@ -10,11 +10,7 @@ import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer"
 
 import * as Dpop from "../cloud/dpop";
 import * as ManagedRelayLayer from "../cloud/managedRelayLayer";
-import {
-  relayTracingConsent,
-  resolveCloudPublicConfig,
-  resolveRelayTracingConfig,
-} from "../cloud/publicConfig";
+import { relayTracingConsent, resolveCloudPublicConfig } from "../cloud/publicConfig";
 import * as ClientTracer from "../observability/clientTracer";
 
 function configuredRelayUrl(): string {
@@ -23,7 +19,8 @@ function configuredRelayUrl(): string {
 
 const layerHttpClient = layerRemoteHttpClient((input, init) => globalThis.fetch(input, init));
 const layerRelayTracing = RelayTracing.layer(
-  resolveRelayTracingConfig(),
+  // Fork builds export no relay traces.
+  null,
   {
     serviceName: "t3code-web",
     serviceVersion: import.meta.env.APP_VERSION,

@@ -22,6 +22,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Random from "effect/Random";
@@ -659,3 +660,22 @@ export const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(AnalyticsService, make);
+
+const FORK_LOCK = {
+  effectiveTier: "off",
+  lockedBy: "environment",
+  lockDetail: "this fork of T3 Code",
+} as const;
+const DISABLED_STATUS: ServerTelemetryStatus = { ...FORK_LOCK, configuredTier: "off" };
+
+/** What fork builds run: the level is locked at Off, and nothing is queued or sent. */
+export const layerDisabled = Layer.succeed(AnalyticsService, {
+  status: Effect.succeed(DISABLED_STATUS),
+  statusChanges: Stream.concat(Stream.succeed(DISABLED_STATUS), Stream.never),
+  record: Function.constant(Effect.succeed(false)),
+  recordError: Function.constant(Effect.succeed(false)),
+  setTier: Function.constant(Effect.fail(new TelemetryLockedError(FORK_LOCK))),
+  flush: Effect.void,
+  recordOwners: Function.constant(Effect.void),
+  watchOwners: Function.constant(Effect.void),
+});

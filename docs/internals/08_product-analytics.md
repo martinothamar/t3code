@@ -1,5 +1,7 @@
 # Product analytics
 
+This describes upstream behavior. Fork servers use a disabled analytics service at runtime, which locks the tier at Off, and fork clients keep analytics fields out of their connections.
+
 The server owns delivery and tier enforcement for usage events. The web and desktop clients also enforce their own tier before sending analytics fields to a host. The mobile apps have no tier on purpose: a phone can connect to several computers and each computer sends the events, so each computer's level decides. Clients never load an analytics browser SDK, and visiting hosted web without an authenticated connection does not count as product use.
 
 ## Identity
