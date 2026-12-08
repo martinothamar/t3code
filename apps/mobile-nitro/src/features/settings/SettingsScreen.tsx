@@ -480,7 +480,6 @@ function settingsSections(input: {
             msg({ context: "settings search keyword" })`cache`,
             msg({ context: "settings search keyword" })`diagnostics`,
             msg({ context: "settings search keyword" })`crash log`,
-            msg({ context: "settings search keyword" })`connection traces`,
             msg({ context: "settings search keyword" })`legal`,
             msg({ context: "settings search keyword" })`privacy`,
             msg({ context: "settings search keyword" })`terms`,
