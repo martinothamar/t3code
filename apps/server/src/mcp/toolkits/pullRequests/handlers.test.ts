@@ -22,6 +22,7 @@ import {
   type PullRequestThreadComment,
   type RuntimeMode,
   type TaskFolder,
+  type ThreadPullRequestKey,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
@@ -45,6 +46,7 @@ import {
 import * as GitManager from "../../../git/GitManager.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as PullRequestSyncReactor from "../../../orchestration-v2/PullRequestSyncReactor.ts";
+import * as PullRequestWatchReactor from "../../../orchestration-v2/PullRequestWatchReactor.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.ts";
@@ -194,6 +196,7 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
   const commands = yield* Ref.make<ReadonlyArray<OrchestrationCommand>>([]);
   const guideRequests = yield* Ref.make<ReadonlyArray<PullRequestRef>>([]);
   const syncRequests = yield* Ref.make<ReadonlyArray<number>>([]);
+  const merges = yield* Ref.make<ReadonlyArray<ReadonlyArray<ThreadPullRequestKey>>>([]);
   const thread = options.thread ?? makeThread([]);
   const project = options.project ?? makeProject();
   const dispatch: Orchestrator.OrchestratorV2Shape["dispatch"] = (command) =>
@@ -215,6 +218,17 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
         start: () => Effect.die("unused"),
         drain: Effect.void,
         requestSync: (key) => Ref.update(syncRequests, (recorded) => [...recorded, key.number]),
+      }),
+    ),
+    Layer.succeed(
+      PullRequestWatchReactor.PullRequestWatchReactor,
+      PullRequestWatchReactor.PullRequestWatchReactor.of({
+        start: () => Effect.die("unused"),
+        sweep: Effect.void,
+        withAgentMerge: (threadId, targets, action) =>
+          Ref.update(merges, (recorded) => [...recorded, targets]).pipe(
+            Effect.andThen(threadId === THREAD_ID ? action : Effect.die(`merged on ${threadId}`)),
+          ),
       }),
     ),
     Layer.succeed(
@@ -348,7 +362,7 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
       Effect.provideService(McpInvocationContext.McpInvocationContext, invocation(capabilities)),
       Effect.provide(layerDependencies),
     );
-  return { commands, guideRequests, syncRequests, call };
+  return { commands, guideRequests, syncRequests, merges, call };
 });
 
 it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
@@ -1345,6 +1359,7 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
           auto: true,
         });
         expect(result).toMatchObject({ number: 42, state: "open" });
+        expect(yield* Ref.get(harness.merges)).toEqual([]);
         expect(actions).toMatchObject([
           {
             number: 42,
@@ -1352,6 +1367,10 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
             expectedHeadSha: "abc123",
             mergeMethod: "squash",
           },
+        ]);
+        yield* harness.call("pull_request_merge", { expectedHeadSha: "abc123" });
+        expect(yield* Ref.get(harness.merges)).toMatchObject([
+          [{ host: "github.com", repository: "t3tools/t3code", number: 42 }],
         ]);
       }),
     );
@@ -1390,6 +1409,12 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
           },
         });
         yield* harness.call("pull_request_merge", { expectedHeadSha: "ccc", stack: true });
+        expect(yield* Ref.get(harness.merges)).toEqual([
+          [
+            { host: "github.com", repository: "t3tools/t3code", number: 41 },
+            { host: "github.com", repository: "t3tools/t3code", number: 42 },
+          ],
+        ]);
         expect(actions).toMatchObject([
           {
             number: 42,
