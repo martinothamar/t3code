@@ -14,6 +14,7 @@ import {
   type PullRequestDetail,
   type PullRequestRef,
   type PullRequestReviewGuideResult,
+  type ThreadPullRequestKey,
   type ThreadPullRequestLink,
   type RuntimeMode,
   SourceControlProviderKind,
@@ -40,6 +41,7 @@ import {
   v2PullRequestThread,
 } from "../../../orchestration-v2/testkit/pullRequestFixtures.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as PullRequestWatchReactor from "../../../orchestration-v2/PullRequestWatchReactor.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../../../pullRequest/PullRequestService.ts";
@@ -174,6 +176,7 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
   options: HarnessOptions = {},
 ) {
   const commands = yield* Ref.make<ReadonlyArray<OrchestrationCommand>>([]);
+  const merges: Array<readonly ThreadPullRequestKey[]> = [];
   const guideRequests = yield* Ref.make<ReadonlyArray<PullRequestRef>>([]);
   const thread = options.thread === undefined ? makeThread([]) : options.thread;
   const project = options.project === undefined ? makeProject() : options.project;
@@ -190,6 +193,15 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
       return { sequence: 1, storedEvents: [] };
     });
   const layerDependencies = Layer.mergeAll(
+    Layer.succeed(PullRequestWatchReactor.PullRequestWatchReactor, {
+      start: () => Effect.void,
+      sweep: Effect.void,
+      withAgentMerge: (threadId, targets, action) => {
+        expect(threadId).toBe(THREAD_ID);
+        merges.push(targets);
+        return action;
+      },
+    }),
     Layer.mock(PullRequestWatchService.PullRequestWatchService)({}),
     Layer.mock(ProjectService.ProjectService)({
       getShell: () => Effect.succeed(Option.fromNullishOr(project)),
@@ -270,7 +282,7 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
       Effect.provideService(McpInvocationContext.McpInvocationContext, invocation(capabilities)),
       Effect.provide(layerDependencies),
     );
-  return { commands, guideRequests, call };
+  return { commands, guideRequests, call, merges };
 });
 
 describe("pull request toolkit handlers", () => {
@@ -1062,6 +1074,7 @@ describe("source control tools", () => {
         auto: true,
       });
       expect(result).toMatchObject({ number: 42, state: "open" });
+      expect(harness.merges).toEqual([]);
       expect(actions).toMatchObject([
         {
           number: 42,
@@ -1069,6 +1082,10 @@ describe("source control tools", () => {
           expectedHeadSha: "abc123",
           mergeMethod: "squash",
         },
+      ]);
+      yield* harness.call("pull_request_merge", { expectedHeadSha: "abc123" });
+      expect(harness.merges).toMatchObject([
+        [{ host: "github.com", repository: "t3tools/t3code", number: 42 }],
       ]);
     }),
   );
@@ -1107,6 +1124,12 @@ describe("source control tools", () => {
         },
       });
       yield* harness.call("pull_request_merge", { expectedHeadSha: "ccc", stack: true });
+      expect(harness.merges).toEqual([
+        [
+          { host: "github.com", repository: "t3tools/t3code", number: 41 },
+          { host: "github.com", repository: "t3tools/t3code", number: 42 },
+        ],
+      ]);
       expect(actions).toMatchObject([
         {
           number: 42,

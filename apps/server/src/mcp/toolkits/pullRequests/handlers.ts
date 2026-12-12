@@ -36,6 +36,7 @@ import * as GitManager from "../../../git/GitManager.ts";
 import * as TaskFolderStore from "../../../workspace/TaskFolderStore.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as PullRequestWatchReactor from "../../../orchestration-v2/PullRequestWatchReactor.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
 import {
   resolveTarget,
@@ -450,6 +451,7 @@ const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
   const watches = yield* PullRequestWatchService.PullRequestWatchService;
+  const watchReactor = yield* PullRequestWatchReactor.PullRequestWatchReactor;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const git = yield* GitManager.GitManager;
   const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
@@ -1625,17 +1627,23 @@ const make = Effect.gen(function* () {
     ),
     pull_request_merge: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
-        const { target, ref } = yield* locate(input);
-        const stack = input.stack === true ? yield* stackMergeScope(ref, input) : {};
-        yield* pullRequests
-          .runAction({
-            ...ref,
-            action: input.auto === true ? "enable-auto-merge" : "merge",
-            expectedHeadSha: input.expectedHeadSha,
-            ...(input.method === undefined ? {} : { mergeMethod: input.method }),
-            ...stack,
-          })
-          .pipe(Effect.mapError(forgeFailure));
+        const { thread, target, ref } = yield* locate(input);
+        const stack = input.stack === true ? yield* stackMergeScope(ref, input) : undefined;
+        const merge = pullRequests.runAction({
+          ...ref,
+          action: input.auto === true ? "enable-auto-merge" : "merge",
+          expectedHeadSha: input.expectedHeadSha,
+          ...(input.method === undefined ? {} : { mergeMethod: input.method }),
+          ...stack,
+        });
+        const targets = stack?.expectedStackHeads.map(({ number }) => ({
+          host: target.host,
+          repository: target.repository,
+          number,
+        })) ?? [target];
+        const action =
+          input.auto === true ? merge : watchReactor.withAgentMerge(thread.id, targets, merge);
+        yield* action.pipe(Effect.mapError(forgeFailure));
         // The host has acted by now, so a failed read is not a failed merge: an error here
         // would invite a second merge.
         return yield* pullRequests.summary({ ...ref, allowStale: false }).pipe(

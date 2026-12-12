@@ -1258,6 +1258,62 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
     return { threadId, key, watch, snapshotSyncedAt };
   });
 
+  it.effect.each(["closed", "merged", "failed merge"] as const)(
+    "only suppresses a wake for the exact PR the agent merged (%s)",
+    (scenario) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const { threadId, key } = yield* createWatchedThread(`own-merge-${scenario}`);
+        const other = { ...key, repository: "pingdotgg/other" };
+        const url = `https://github.com/${other.repository}/pull/${other.number}`;
+        const failed = scenario === "failed merge";
+        if (!failed) {
+          yield* orchestrator.dispatch({
+            type: "thread.pull-request.watch",
+            commandId: CommandId.make(`${threadId}-other`),
+            threadId,
+            ...other,
+            watching: true,
+            link: { url, source: "agent" },
+          });
+        }
+        const reads = yield* Queue.unbounded<void>();
+        const source = layerWatchSource({
+          detail: ({ projectId, number, repository }) =>
+            Queue.offer(reads, undefined).pipe(
+              Effect.as({
+                ...watchedPullRequestDetail({ projectId, number, at: "2026-10-02T12:00:00.000Z" }),
+                ...(repository === other.repository ? { ...other, url } : {}),
+                state:
+                  repository === other.repository && scenario === "closed"
+                    ? ("closed" as const)
+                    : ("merged" as const),
+              }),
+            ),
+        });
+        const reactor = yield* PullRequestWatchReactor.makeFromSource.pipe(
+          Effect.provide(Layer.merge(NodeCrypto.layer, source)),
+        );
+        if (failed) {
+          // The host can report someone else's merge before rejecting the agent's attempt.
+          const attempt = reactor.sweep.pipe(Effect.andThen(Effect.fail("head moved")));
+          yield* reactor.withAgentMerge(threadId, [key], attempt).pipe(Effect.flip);
+        } else {
+          yield* reactor.withAgentMerge(threadId, [key], Effect.void);
+        }
+        yield* Queue.take(reads);
+        yield* Queue.take(reads);
+        // A sweep waits for the immediate reread to finish recording the watch ends.
+        yield* reactor.sweep;
+        const links = (yield* orchestrator.getThreadShell(threadId))?.pullRequests;
+        assert.isFalse(links?.some((link) => link.watch !== undefined));
+        const messages = yield* orchestrator.getThreadRecords(threadId, ["messages"]);
+        const wakes = messages.messages.filter((message) => message.notification != null);
+        assert.lengthOf(wakes, 1);
+        assert.include(wakes[0]!.text, failed ? "https://github.com/pingdotgg/t3code/pull/7" : url);
+      }),
+  );
+
   it.effect.each(["open", "merged", "closed", "closed notice", "reopened"] as const)(
     "revalidates a pull-request wake before idle dispatch: %s",
     (mode) =>
